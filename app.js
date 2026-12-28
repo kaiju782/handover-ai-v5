@@ -107,7 +107,7 @@ demo.innerHTML = `<section class="demo-chat" aria-labelledby="demoChatTitle">
       <button class="btn primary" type="submit">전송</button></form>
   </section>
   <section class="demo-apps" aria-labelledby="demoAppsTitle">
-    <header><h2 id="demoAppsTitle">미니앱 목록 <span class="demo-count"></span></h2><a href="#/apps">미니앱 자세히 보기</a></header>
+    <header><h2 id="demoAppsTitle">미니앱 목록 <span class="demo-count"></span></h2><button class="btn small" id="appsRefresh" type="button">목록 새로고침</button></header>
     <ul></ul>
   </section>`;
 const homeTop = document.createElement("div"); // 현황판 제목 줄
@@ -250,10 +250,11 @@ async function fetchApps(apiUrl) {
   return apps.filter((a) => a?.id).map((a) => ({ ...a, id: String(a.id) }));
 }
 
-async function checkApps(apiUrl) {
+async function checkApps(apiUrl, showAll = false) {
   const apps = await fetchApps(apiUrl);
-  if (!knownApps) {
-    knownApps = new Set(apps.map((a) => a.id));
+  if (!knownApps) knownApps = new Set();
+  if (!showAll && knownApps.size === 0) {
+    apps.forEach((a) => knownApps.add(a.id));
     return;
   }
   // 맨 앞에 하나씩 넣으므로 오래된 것부터 추가해야 최신 앱이 맨 위에 온다.
@@ -296,7 +297,14 @@ async function startEmbed() {
     [".demo-label", ".demo-log", ".demo-chips", ".demo-form"].forEach((sel) => { $(sel, demo).hidden = true; });
     demo.classList.add("embedded");
     setEmbedStatus("실제 Quick 채팅 연결됨");
-    pollApps(apiUrl); // 끝나지 않는 작업이므로 기다리지 않는다.
+    pollApps(apiUrl);
+    const refreshBtn = $("#appsRefresh", demo);
+    if (refreshBtn) refreshBtn.onclick = async () => {
+      refreshBtn.disabled = true; refreshBtn.textContent = "확인 중…";
+      try { await checkApps(apiUrl, true); refreshBtn.textContent = "목록 새로고침"; }
+      catch (e) { refreshBtn.textContent = "다시 시도"; console.warn(e); }
+      refreshBtn.disabled = false;
+    };
   } catch (err) {
     abort.abort();
     embedBox.replaceChildren();
