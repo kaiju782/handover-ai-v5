@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>경영사무 인수인계 | 케이워터기술(주) 시연</title>
+  <meta name="description" content="케이워터기술(주) 경영사무 인수인계 시연 사이트. 모든 내용은 예시 데이터입니다.">
+  <meta name="theme-color" content="#14294b">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2314294b'/%3E%3Cpath d='M8 11h14l-4-4M24 21H10l4 4' fill='none' stroke='white' stroke-width='2.5'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main" id="skip">본문 바로가기</a>
+
+  <p class="demo-note"><strong>시연용</strong> 이 사이트의 이름, 계약, 문서는 모두 예시 데이터입니다.</p>
+
+  <header class="site-header">
+    <div class="wrap header-row">
+      <a class="brand" href="#/home"><span>케이워터기술(주)</span><strong>경영사무 인수인계</strong></a>
+      <nav aria-label="주 메뉴" id="nav">
+        <a href="#/home" data-nav="home">현황판</a>
+        <a href="#/handover" data-nav="handover">인수인계</a>
+        <a href="#/contracts" data-nav="contracts">계약 현황</a>
+        <a href="#/apps" data-nav="apps">미니앱</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="wrap" tabindex="-1">
+    <noscript>이 사이트를 보려면 브라우저에서 JavaScript를 켜 주세요.</noscript>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">케이워터기술(주) 경영사무 인수인계 시연 사이트. 실제 업무 시스템과 연결되어 있지 않으며, 미니앱은 외부 AWS Quick에서 새 탭으로 열립니다.</div>
+  </footer>
+
+  <button class="chat-open" id="chatOpen" type="button" aria-expanded="false" aria-controls="chat" hidden>업무 AI 도우미</button>
+
+  <section class="chat" id="chat" aria-label="업무 AI 도우미" hidden>
+    <div class="chat-head">
+      <div><h2>업무 AI 도우미</h2><p>정해진 규칙으로 답하는 로컬 시연입니다.</p></div>
+      <button type="button" id="chatClose">닫기</button>
+    </div>
+    <div class="chat-log" id="chatLog" role="log" aria-live="polite" tabindex="0" aria-label="대화 내용"></div>
+    <div class="chips" id="chips" aria-label="추천 질문"></div>
+    <form class="chat-form" id="chatForm">
+      <label class="sr" for="chatInput">질문 입력</label>
+      <input id="chatInput" autocomplete="off" maxlength="200" placeholder="예: 만료 임박 계약 알려줘">
+      <button class="btn primary" type="submit">보내기</button>
+    </form>
+  </section>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <!-- async: unpkg가 느리거나 막혀도 화면은 바로 뜬다. app.js가 SDK 로드를 기다린다. -->
+  <script async src="https://unpkg.com/amazon-quicksight-embedding-sdk@2.11.3/dist/quicksight-embedding-js-sdk.min.js"></script>
+  <script src="config.js"></script>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
