@@ -609,16 +609,134 @@ const erpReview = () => DATA.contracts
   .filter((c) => { const d = (new Date(c.end) - new Date(DATA.baseDate)) / 864e5; return d >= 0 && d <= 90 && c.amount >= 20000000; })
   .sort((a, b) => a.end.localeCompare(b.end));
 
+const ERP_NO_AUTH = "권한 없음";
+const ERP_TODO = "담당자 입력 필요";
+const ERP_NOTE = "시연용 초안입니다. 자동으로 발송되거나 상신되지 않으며, 담당자가 승인하기 전에는 원본 ERP 데이터가 바뀌지 않습니다.";
+const erpStaff = () => erpState.role === "staff";
+const erpHandovers = () => erpStaff() ? DATA.handovers.slice(0, 2) : DATA.handovers;
+
+// 초안에 들어가는 업체와 금액도 화면과 같은 권한 기준으로 가린다.
+function erpDraft(kind, c) {
+  const vendor = erpStaff() ? ERP_NO_AUTH : c.vendor;
+  const amount = erpStaff() ? ERP_NO_AUTH : `${won(c.amount)}원`;
+  const days = Math.round((new Date(c.end) - new Date(DATA.baseDate)) / 864e5);
+  const sender = `${P.dept} ${person(P.to)}`;
+  const info = [
+    `- 계약명: ${c.name}`,
+    `- 계약 업체: ${vendor}`,
+    `- 계약 금액: ${amount}`,
+    `- 계약 기간: ${dot(c.start)} ~ ${dot(c.end)}`,
+    `- 만료일: ${dot(c.end)} (${dot(DATA.baseDate)} 기준 ${days}일 남음)`
+  ];
+  if (kind === "mail") return { title: "갱신 안내 메일 초안", text: [
+    `제목: [계약 만료 안내] ${c.name} 갱신 여부 협의 요청`,
+    `수신: ${vendor}${erpStaff() ? "" : " 담당자"}`, "",
+    "안녕하세요.", `케이워터기술(주) ${sender}입니다.`, "",
+    "아래 계약의 만료일이 다가와 갱신 여부를 협의하고자 연락드립니다.", "",
+    ...info, "",
+    "만료일 전에 아래 내용을 회신해 주시기 바랍니다.",
+    "1. 계약 갱신 의사", "2. 갱신할 경우 희망 조건과 견적서", "3. 담당자 연락처 변경 여부", "",
+    "이 메일은 협의를 위한 안내이며 계약 갱신을 확정하는 것은 아닙니다.", "",
+    "감사합니다.", `${sender} 드림`
+  ].join("\n") };
+  return { title: "지출결의 검토 요청 초안", text: [
+    `제목: [검토 요청] ${c.name} 지출결의`,
+    `수신: ${person(P.witness)}`, `요청: ${sender}`, "",
+    "아래 계약의 지출결의 검토를 요청드립니다.", "",
+    ...info, "",
+    "검토 요청 사항",
+    "1. 계약 금액과 지급 조건이 맞는지", "2. 검수 완료 여부와 검수조서", "3. 세금계산서 등 증빙 서류", "",
+    `이번 지급 금액: ${ERP_TODO}`, `지급 예정일: ${ERP_TODO}`
+  ].join("\n") };
+}
+
+// 사이트에 이미 있는 인계 정보만 채운다. 실제로 확인해야 아는 값은 비워 두고 표시한다.
+function erpFill(h, i) {
+  const field = (k) => formOf(h).fields[k] ?? h.form[k];
+  return [
+    ["담당 업무", field("duty")],
+    ["인계자 → 인수자", `${person(P.from)} → ${person(P.to)}`],
+    ["완료 예정일", dot(h.due)],
+    ["관련 문서", field("docs")],
+    ["인계 물품", field("assets")],
+    ["현안 사항", field("issue")],
+    ["확인 결과", ""],
+    ["확인일", ""]
+  ];
+}
+
+const erpDialog = document.createElement("dialog"); // 화면을 다시 그려도 열린 초안이 사라지지 않도록 view 밖에 둔다.
+erpDialog.className = "erp-dialog";
+erpDialog.setAttribute("aria-labelledby", "erpDialogTitle");
+document.body.append(erpDialog);
+window.addEventListener("hashchange", () => erpDialog.close());
+
+async function erpCopy(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch { // https가 아니거나 권한이 막힌 브라우저
+    const area = Object.assign(document.createElement("textarea"), { value: text, className: "sr" });
+    erpDialog.append(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    return ok;
+  }
+}
+
+function openErpDialog(title, body, text) {
+  erpDialog.innerHTML = `<div class="erp-dialog-head"><div><p class="erp-virtual">가상 ERP · 시연용</p><h2 id="erpDialogTitle">${esc(title)}</h2></div><button class="btn small" type="button" data-close>닫기</button></div>
+    ${body}
+    <p class="approval-note">${ERP_NOTE}</p>
+    <div class="actions"><button class="btn primary" type="button" data-copy>초안 복사</button><span class="erp-copied" role="status"></span></div>`;
+  $("[data-close]", erpDialog).onclick = () => erpDialog.close();
+  $("[data-copy]", erpDialog).onclick = async (e) => {
+    const button = e.currentTarget;
+    const ok = await erpCopy(text);
+    $(".erp-copied", erpDialog).textContent = ok ? "복사했습니다." : "복사하지 못했습니다. 내용을 직접 선택해 복사해 주세요.";
+    button.focus();
+  };
+  erpDialog.showModal();
+  erpDialog.scrollTop = 0;
+}
+
+function openErpDraft(kind, c) {
+  const { title, text } = erpDraft(kind, c);
+  openErpDialog(title, `${erpStaff() ? `<p class="erp-masked">일반 담당자 권한이라 업체와 금액을 가렸습니다.</p>` : ""}
+    <textarea class="erp-text" readonly rows="16" aria-label="${esc(title)} 내용">${esc(text)}</textarea>`, text);
+}
+
+function openErpFill(h, i) {
+  const rows = erpFill(h, i);
+  const filled = rows.filter(([, v]) => v).length;
+  const item = h.checks[i].text;
+  openErpDialog("인수인계서 빈칸 자동 채움 미리보기", `<p><strong>${esc(h.name)}</strong> · ${esc(item)}</p>
+    <p class="muted">빈칸 ${rows.length}개 중 ${filled}개를 채웠습니다. 나머지 ${rows.length - filled}개는 담당자가 확인한 뒤 입력해야 합니다.</p>
+    <div class="table-wrap erp-fill"><table class="stack"><thead><tr><th>항목</th><th>Before</th><th>After</th></tr></thead>
+    <tbody>${rows.map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td data-label="Before" class="muted nowrap">미기재</td><td data-label="After">${v ? `<strong>${esc(v)}</strong>` : `<span class="status soon">${ERP_TODO}</span>`}</td></tr>`).join("")}</tbody></table></div>`,
+  [`[인수인계서 초안] ${h.name} - ${item}`, ...rows.map(([k, v]) => `- ${k}: ${v || ERP_TODO}`)].join("\n"));
+}
+
+const erpCompare = () => `<section class="section"><div class="section-head"><h2>초안 작성 방식 비교</h2><span class="muted">시연용 비교</span></div>
+  <div class="erp-compare">
+    <article><h3>Before · 수기 방식</h3><p class="erp-time">약 30분~2시간</p>
+      <ol><li>계약대장에서 만료 예정 계약 찾기</li><li>업체·금액·만료일 옮겨 적기</li><li>메일과 검토 요청 문서 직접 작성</li></ol></article>
+    <article class="after"><h3>After · 가상 ERP 연동</h3><p class="erp-time">원클릭</p>
+      <ol><li>만료 임박 계약 자동 분류</li><li>버튼을 누르면 계약 정보가 채워진 초안 생성</li><li>담당자가 확인한 뒤 복사해 사용</li></ol></article>
+  </div>
+  <p class="muted erp-compare-note">※ 시연용 비교입니다. 수기 소요 시간은 실제로 측정한 값이 아닌 예시이며, 업무와 담당자에 따라 다릅니다. After에는 담당자가 초안을 검토하는 시간이 포함되지 않습니다.</p></section>`;
+
 function viewErp() {
   const soon = soonContracts();
   const review = erpReview();
-  const missing = DATA.handovers.flatMap((h) => h.checks.map((c, i) => ({ h, text: c.text, done: isDone(h, i) })).filter((x) => !x.done));
-  const staff = erpState.role === "staff";
-  const visibleHandovers = staff ? DATA.handovers.slice(0, 2) : DATA.handovers;
-  const mask = (v) => staff ? "권한 없음" : v;
+  const missing = DATA.handovers.flatMap((h) => h.checks.map((c, i) => ({ h, i, text: c.text, done: isDone(h, i) })).filter((x) => !x.done));
+  const staff = erpStaff();
+  const visibleHandovers = erpHandovers();
+  const mask = (v) => staff ? ERP_NO_AUTH : v;
   const loaded = erpState.loaded;
 
-  view.innerHTML = head("ERP 연동 시연", "시연용 가상 ERP 연동(공개 계약 데이터 19건 기반)입니다. 실제 케이워터기술 내부 ERP와 연결되어 있지 않습니다.",
+  view.innerHTML = head("ERP 연동 시연", "<span class=\"erp-virtual\">가상 ERP</span> 시연용 가상 ERP 연동(공개 계약 데이터 19건 기반)입니다. 실제 케이워터기술 내부 ERP와 연결되어 있지 않습니다.",
     `<button class="btn primary" id="erpLoad" type="button" ${erpState.loading ? "disabled" : ""}>${erpState.loading ? "불러오는 중…" : loaded ? "ERP 데이터 다시 불러오기(읽기 전용 동기화)" : "ERP 데이터 불러오기(읽기 전용 동기화)"}</button>`)
     + `<ol class="erp-steps">
         <li class="${loaded ? "done" : "now"}"><b>1</b> ERP 데이터 불러오기</li>
@@ -629,6 +747,7 @@ function viewErp() {
       <p class="approval-note" role="status">${loaded
         ? `읽기 전용 동기화 완료 · ${esc(erpState.syncedAt)} · 계약 ${DATA.contracts.length}건, 인수인계 ${DATA.handovers.length}건을 수기 입력 없이 채웠습니다. 원본 ERP 데이터는 바뀌지 않았습니다.`
         : "아직 불러오지 않았습니다. 위 버튼을 누르면 계약·인수인계 현황이 자동으로 채워집니다."}</p>`
+    + erpCompare()
     + (loaded ? `
     <section class="section"><div class="section-head"><h2>자동으로 채워진 현황</h2><span class="muted">${dot(DATA.baseDate)} 기준 · 수기 입력 없음</span></div>${stats([
       ["계약", DATA.contracts.length, "건"],
@@ -641,7 +760,9 @@ function viewErp() {
       <div class="erp-alerts">
         <article><h3>만료 임박 계약 <span>${soon.length}건</span></h3><ul>${soon.map((c) => `<li>${esc(c.name)} <small>${dot(c.end)} 만료</small></li>`).join("")}</ul></article>
         <article><h3>지급·검토 대상 <span>${review.length}건</span></h3><ul>${review.map((c) => `<li>${esc(c.name)} <small>검수·정산 확인 · ${mask(won(c.amount) + "원")}</small></li>`).join("") || "<li>해당 없음</li>"}</ul></article>
-        <article><h3>미기재 인계 항목 <span>${missing.length}건</span></h3><ul>${missing.slice(0, 5).map((x) => `<li>${esc(x.h.name)} <small>${esc(x.text)}</small></li>`).join("")}${missing.length > 5 ? `<li><small>이 밖에 ${missing.length - 5}건</small></li>` : ""}</ul></article>
+        <article><h3>미기재 인계 항목 <span>${missing.length}건</span></h3><ul>${missing.map((x) => `<li>${esc(x.h.name)} <small>${esc(x.text)}</small>${visibleHandovers.includes(x.h)
+          ? `<button class="btn small" type="button" data-fill="${x.h.id}-${x.i}" aria-label="${esc(x.text)} 빈칸 자동 채움 미리보기">빈칸 자동 채움 미리보기</button>`
+          : `<small>미리보기 ${ERP_NO_AUTH}</small>`}</li>`).join("") || "<li>해당 없음</li>"}</ul></article>
       </div></section>
 
     <section class="section"><div class="section-head"><h2>권한별 조회</h2>
@@ -654,8 +775,10 @@ function viewErp() {
         : "팀장·관리자 화면: 전체 업무 5건과 계약 금액·업체까지 보입니다."}</p>
       <div class="table-wrap"><table class="stack"><thead><tr><th>인수인계 업무</th><th>진행률</th><th>완료 예정일</th></tr></thead>
       <tbody>${visibleHandovers.map((h) => `<tr><th scope="row">${esc(h.name)}</th><td data-label="진행률">${progress(percent(h), h.name)}</td><td data-label="완료 예정일">${dot(h.due)}</td></tr>`).join("")}</tbody></table></div>
-      <div class="table-wrap erp-gap"><table class="stack"><thead><tr><th>만료 임박 계약</th><th>계약 업체</th><th class="num">금액(원)</th><th>만료일</th></tr></thead>
-      <tbody>${soon.map((c) => `<tr><th scope="row">${esc(c.name)}</th><td data-label="계약 업체">${mask(esc(c.vendor))}</td><td data-label="금액(원)" class="num">${mask(won(c.amount))}</td><td data-label="만료일">${dot(c.end)}</td></tr>`).join("")}</tbody></table></div>
+      <div class="table-wrap erp-gap"><table class="stack"><thead><tr><th>만료 임박 계약</th><th>계약 업체</th><th class="num">금액(원)</th><th>만료일</th><th>초안 만들기</th></tr></thead>
+      <tbody>${soon.map((c) => `<tr><th scope="row">${esc(c.name)}</th><td data-label="계약 업체">${mask(esc(c.vendor))}</td><td data-label="금액(원)" class="num">${mask(won(c.amount))}</td><td data-label="만료일" class="nowrap">${dot(c.end)}</td><td data-label="초안 만들기"><div class="erp-row-actions">
+        <button class="btn small" type="button" data-draft="mail" data-contract="${DATA.contracts.indexOf(c)}" aria-label="${esc(c.name)} 갱신 안내 메일 초안">갱신 안내 메일 초안</button>
+        <button class="btn small" type="button" data-draft="expense" data-contract="${DATA.contracts.indexOf(c)}" aria-label="${esc(c.name)} 지출결의 검토 요청 초안">지출결의 검토 요청 초안</button></div></td></tr>`).join("")}</tbody></table></div>
     </section>
 
     <section class="section"><div class="section-head"><h2>AI 초안 → 담당자 확인</h2><span class="status ${erpState.approved ? "done" : "soon"}">${erpState.approved ? "담당자 승인 완료" : "승인 전 · 원본 미변경"}</span></div>
@@ -674,10 +797,16 @@ function viewErp() {
     erpState.loading = false;
     erpState.loaded = true;
     erpState.syncedAt = today();
+    if (!$("#erpLoad", view)) return; // 불러오는 동안 다른 메뉴로 옮겼으면 그 화면을 덮어쓰지 않는다.
     viewErp();
     toast("ERP 데이터를 불러왔습니다. 원본은 바뀌지 않았습니다.");
   };
   $$("[data-role]", view).forEach((b) => b.onclick = () => { erpState.role = b.dataset.role; viewErp(); });
+  $$("[data-draft]", view).forEach((b) => b.onclick = () => openErpDraft(b.dataset.draft, DATA.contracts[b.dataset.contract]));
+  $$("[data-fill]", view).forEach((b) => b.onclick = () => {
+    const [id, i] = b.dataset.fill.split("-").map(Number);
+    openErpFill(DATA.handovers.find((h) => h.id === id), i);
+  });
   const approve = $("#erpApprove", view);
   if (approve) approve.onclick = () => { erpState.approved = true; viewErp(); toast("승인했습니다. 원본 ERP 데이터는 바뀌지 않았습니다."); };
 }
