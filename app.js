@@ -309,7 +309,7 @@ async function startEmbed() {
 
 /* ---------- 문서 올리기 ---------- */
 const UPLOAD_URL_TIMEOUT = 30000; // 업로드 주소 발급 제한 시간(밀리초). 파일 전송은 크기에 따라 오래 걸리므로 제한하지 않는다.
-const UPLOAD_DONE = "올렸어요. 잠시 뒤 채팅에서 물어볼 수 있어요.";
+const UPLOAD_DONE = "저장소에 올렸어요. 채팅이 이 문서를 읽는 연결은 아직 안 됐어요.";
 const UPLOAD_STATES = { wait: "대기", sending: "올리는 중", done: "완료", failed: "실패" };
 const uploadInput = $("#uploadInput", demo), uploadList = $(".upload-list", uploadBox);
 const uploadApiUrl = () => window.EMBED_CONFIG?.EMBED_API_URL?.trim();
