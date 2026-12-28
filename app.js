@@ -285,7 +285,7 @@ async function startEmbed() {
   const apiUrl = window.EMBED_CONFIG?.EMBED_API_URL?.trim();
   if (!apiUrl) return setEmbedStatus("시연 채팅 (실제 임베드 미연결)");
 
-  setEmbedStatus("실제 Quick 채팅 연결 중…");
+  setEmbedStatus("채팅 연결 중…");
   const abort = new AbortController();
   let timer;
   try {
@@ -296,7 +296,7 @@ async function startEmbed() {
     embedBox.hidden = false;
     [".demo-label", ".demo-log", ".demo-chips", ".demo-form"].forEach((sel) => { $(sel, demo).hidden = true; });
     demo.classList.add("embedded");
-    setEmbedStatus("실제 Quick 채팅 연결됨");
+    setEmbedStatus("채팅 연결됨");
     pollApps(apiUrl);
     const refreshBtn = $("#appsRefresh", demo);
     if (refreshBtn) refreshBtn.onclick = async () => {
