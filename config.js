@@ -7,5 +7,5 @@
 // 이 파일은 브라우저에 공개되므로 AWS 액세스 키 같은 비밀 값은 넣지 마세요.
 window.EMBED_CONFIG = {
   EMBED_API_URL: "https://pakuowvao6ri7fprid3ew2fysq0ujwmx.lambda-url.us-east-1.on.aws/",
-  PDF_API_URL: ""
+  PDF_API_URL: "https://kg4w2drfobckp5n3blrz4fpnpy0yiakx.lambda-url.us-east-1.on.aws/"
 };
