@@ -318,7 +318,7 @@ async function startEmbed() {
 /* ---------- 문서 올리기 ---------- */
 const UPLOAD_URL_TIMEOUT = 30000; // 업로드 주소 발급 제한 시간(밀리초). 파일 전송은 크기에 따라 오래 걸리므로 제한하지 않는다.
 const UPLOAD_DONE = "올렸어요. 동기화 중이에요. 보통 1~2분 뒤 채팅에서 물어볼 수 있어요.";
-const UPLOAD_STATES = { wait: "대기", sending: "올리는 중", done: "완료", failed: "실패" };
+const UPLOAD_STATES = { wait: "대기", sending: "올리는 중", syncing: "동기화 중", done: "완료", failed: "실패" };
 const uploadInput = $("#uploadInput", demo), uploadList = $(".upload-list", uploadBox);
 const uploadApiUrl = () => window.EMBED_CONFIG?.EMBED_API_URL?.trim();
 const setUploadNotice = (text) => { $(".upload-notice", uploadBox).textContent = text; };
@@ -392,8 +392,8 @@ function queueUploads(apiUrl, files) {
       setUploadState(row, file.name, "sending");
       try {
         await uploadFile(apiUrl, file);
-        setUploadState(row, file.name, "done", UPLOAD_DONE);
-        setTimeout(() => setUploadState(row, file.name, "done", "동기화가 끝났을 거예요. 채팅에서 물어보세요."), 90000);
+        setUploadState(row, file.name, "syncing", UPLOAD_DONE);
+        setTimeout(() => setUploadState(row, file.name, "done", "채팅에서 물어보세요."), 90000);
       } catch (err) {
         setUploadState(row, file.name, "failed", uploadError(err));
         console.warn("문서를 올리지 못했습니다.", file.name, err);

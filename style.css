@@ -298,3 +298,5 @@ tfoot td, tfoot th { background: var(--soft); font-weight: 700; }
   .sheet tr, .sign { break-inside: avoid; }
   .sheet th { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
+.upload-list [data-state=sending] b::before, .upload-list [data-state=syncing] b::before { content:""; display:inline-block; width:12px; height:12px; margin-right:8px; border:2px solid var(--line); border-top-color:var(--navy); border-radius:50%; animation:spin .8s linear infinite; vertical-align:-2px; }
+@keyframes spin { to { transform:rotate(360deg); } }
