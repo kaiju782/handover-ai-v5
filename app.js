@@ -201,7 +201,7 @@ function resetDemo() {
   // 실제 채팅으로 추가된 카드도 함께 지운다. 폴링과 knownApps는 그대로 두므로 지운 카드가 다시 붙거나
   // 중복되지 않고, 리셋 뒤에 새로 만든 미니앱만 추가된다(재촬영용).
   // 처음에는 업무인계인수서만 보이고, 나머지는 채팅으로 만들면 추가된다.
-  demoList.innerHTML = DATA.miniApps.filter((a) => a.name.includes("업무인계인수서")).map((a) => appCard(a.short || a.name, a.desc, a.url)).join("") + appCard("인수인계 현황판", "업무 5건의 상태·담당자·진행률을 함께 수정합니다.", "https://us-east-1.quicksight.aws.amazon.com/sn/account/musa-gyeongyeong/apps/45c42d64-03a3-42fe-874b-74d7ce2d2d77/view");
+  demoList.innerHTML = DATA.miniApps.filter((a) => ["업무인계인수서","계약 현황 대시보드","문서 검색·일괄 수정"].some((n) => a.name.includes(n))).map((a) => appCard(a.short || a.name, a.desc, a.url)).join("") + appCard("인수인계 현황판", "업무 5건의 상태·담당자·진행률을 함께 수정합니다.", "https://us-east-1.quicksight.aws.amazon.com/sn/account/musa-gyeongyeong/apps/45c42d64-03a3-42fe-874b-74d7ce2d2d77/view");
   demoList.scrollTop = 0;
   countCards();
 }
