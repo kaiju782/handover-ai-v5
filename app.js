@@ -87,7 +87,7 @@ const contractBars = () => `<div class="split">${bars("계약 건수", (l) => l.
 const PACE = { typing: 900, reply: 1200, card: 1000, settle: 1000 };
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-const appCard = (name, desc, url, id) => `<li class="demo-card${id ? " added" : ""}"${id ? ` data-id="${id}"` : ""}>
+const appCard = (name, desc, url, id) => `<li class="demo-card${id ? " added" : ""}"${id ? ` data-id="${esc(id)}"` : ""}>
   ${id ? `<span class="badge">새로 추가됨</span>` : ""}<h3>${esc(name)}</h3><p>${esc(desc)}</p>
   ${url ? `<a class="btn${id ? " primary" : ""}" href="${esc(url)}" target="_blank" rel="noopener" aria-label="${esc(name)} 실제 미니앱 열기 (새 탭)">실제 미니앱 열기 ↗</a>` : `<button class="btn" type="button" disabled>준비 중</button>`}</li>`;
 
@@ -129,10 +129,10 @@ function demoSay(text, cls = "") {
 }
 const countCards = () => { $(".demo-count", demo).textContent = `${demoList.children.length}개`; };
 
-function addDemoCard(recipe) {
+function addDemoCard({ id, name, desc, url }) {
   const before = new Map([...demoList.children].map((li) => [li, li.offsetTop]));
-  $(`[data-id="${recipe.id}"]`, demoList)?.remove();
-  demoList.insertAdjacentHTML("afterbegin", appCard(recipe.name, recipe.desc, recipe.app == null ? null : DATA.miniApps[recipe.app].url, recipe.id));
+  $(`[data-id="${CSS.escape(id)}"]`, demoList)?.remove();
+  demoList.insertAdjacentHTML("afterbegin", appCard(name, desc, url, id));
   const card = demoList.firstElementChild;
   countCards();
   demoList.scrollTop = 0;
@@ -180,7 +180,7 @@ async function runDemo(text) {
     : "미니앱을 만들었어요. 오른쪽 목록에 추가했어요."));
   if (recipe) {
     if (!await wait(PACE.card)) return;
-    addDemoCard(recipe);
+    addDemoCard({ ...recipe, url: recipe.app == null ? null : DATA.miniApps[recipe.app].url });
     if (!await wait(PACE.settle)) return;
   }
   setDemoBusy(false);
@@ -192,6 +192,8 @@ function resetDemo() {
   demoInput.value = "";
   demoLog.replaceChildren();
   demoSay(DATA.demo.greeting);
+  // 실제 채팅으로 추가된 카드도 함께 지운다. 폴링과 knownApps는 그대로 두므로 지운 카드가 다시 붙거나
+  // 중복되지 않고, 리셋 뒤에 새로 만든 미니앱만 추가된다(재촬영용).
   // 계약 현황 대시보드는 채팅으로 만들어 달라고 하기 전에는 목록에 없다.
   demoList.innerHTML = DATA.miniApps.filter((a) => !a.name.includes("계약 현황")).map((a) => appCard(a.short || a.name, a.desc, a.url)).join("");
   demoList.scrollTop = 0;
@@ -224,6 +226,50 @@ async function connectEmbed(apiUrl, signal) {
   await ctx.embedQuickChat({ url: embedUrl, container: "#quickChatEmbed", height: "100%", width: "100%" }, {});
 }
 
+/* ---------- 실제 채팅으로 만든 미니앱 자동 추가 ---------- */
+const APPS_POLL = 7000; // 앞 요청이 끝난 뒤 다음 요청까지의 간격(밀리초)
+const APPS_TIMEOUT = 15000; // 응답이 없는 요청 하나 때문에 폴링이 멈추지 않도록 끊는 시간(밀리초)
+const appUrl = (id) => `https://quick.aws.com/sn/accounts/722936253985/apps/${encodeURIComponent(id)}/public/app`;
+let knownApps = null; // 기준선과 이미 추가한 AppId. null이면 아직 기준선을 잡지 못한 상태다.
+
+async function fetchApps(apiUrl) {
+  const url = new URL(apiUrl);
+  url.searchParams.set("apps", "1");
+  const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(APPS_TIMEOUT) });
+  if (!res.ok) throw new Error(`미니앱 목록 응답 ${res.status}`);
+  const apps = (await res.json())?.apps;
+  // ?apps=1을 아직 지원하지 않는 Lambda의 응답({embedUrl})을 빈 기준선으로 오인하지 않는다.
+  if (!Array.isArray(apps)) throw new Error("응답에 apps 배열이 없음");
+  return apps.filter((a) => a?.id).map((a) => ({ ...a, id: String(a.id) }));
+}
+
+async function checkApps(apiUrl) {
+  const apps = await fetchApps(apiUrl);
+  if (!knownApps) {
+    knownApps = new Set(apps.map((a) => a.id));
+    return;
+  }
+  // 맨 앞에 하나씩 넣으므로 오래된 것부터 추가해야 최신 앱이 맨 위에 온다.
+  const time = (a) => new Date(a.created).getTime() || 0;
+  apps.sort((a, b) => time(a) - time(b)).forEach(({ id, name }) => {
+    if (knownApps.has(id)) return;
+    knownApps.add(id);
+    addDemoCard({ id, name: name || "이름 없는 미니앱", desc: "채팅에서 만든 미니앱", url: appUrl(id) });
+  });
+}
+
+// 임베드 연결에 성공했을 때 한 번만 호출한다. 실패해도 화면에는 알리지 않고 다음 차례에 다시 시도한다.
+async function pollApps(apiUrl) {
+  for (;;) {
+    try {
+      await checkApps(apiUrl);
+    } catch (err) {
+      console.warn("미니앱 목록을 확인하지 못했습니다. 잠시 뒤 다시 시도합니다.", err);
+    }
+    await sleep(APPS_POLL);
+  }
+}
+
 let embedStarted = false;
 async function startEmbed() {
   if (embedStarted) return;
@@ -243,6 +289,7 @@ async function startEmbed() {
     [".demo-label", ".demo-log", ".demo-chips", ".demo-form"].forEach((sel) => { $(sel, demo).hidden = true; });
     demo.classList.add("embedded");
     setEmbedStatus("실제 Quick 채팅 연결됨");
+    pollApps(apiUrl); // 끝나지 않는 작업이므로 기다리지 않는다.
   } catch (err) {
     abort.abort();
     embedBox.replaceChildren();
