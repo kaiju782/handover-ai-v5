@@ -208,7 +208,7 @@ $(".demo-form", demo).onsubmit = (e) => {
 resetDemo();
 
 /* ---------- 실제 Quick 채팅 임베드 ---------- */
-const EMBED_TIMEOUT = 8000; // 함수 호출, SDK 로드, 임베드 생성을 합친 제한 시간(밀리초)
+const EMBED_TIMEOUT = 30000; // 함수 호출, SDK 로드, 임베드 생성을 합친 제한 시간(밀리초)
 const embedBox = $("#quickChatEmbed", demo);
 const setEmbedStatus = (text) => { $(".embed-status", demo).textContent = text; };
 
@@ -246,7 +246,7 @@ async function startEmbed() {
   } catch (err) {
     abort.abort();
     embedBox.replaceChildren();
-    setEmbedStatus("시연 채팅 (실제 임베드 미연결)");
+    setEmbedStatus("시연 채팅 (실제 임베드 미연결: " + (err && err.message ? err.message : err) + ")");
     console.warn("Quick 채팅 임베드에 실패해 시연 채팅을 사용합니다.", err);
   } finally {
     clearTimeout(timer);
