@@ -380,7 +380,7 @@ function viewHome() {
   const soon = soonContracts();
   homeTop.innerHTML = `<div class="demo-bar"><h1 tabindex="-1">업무 현황판</h1>
       <p class="demo-figures"><span>인수인계 <b>${DATA.handovers.length}건</b></span><span>계약 <b>${DATA.contracts.length}건 · ${eok(sum(DATA.contracts))}억 원</b></span></p>
-      <div class="actions"><a class="btn small" href="${esc(DATA.quickChatUrl)}" target="_blank" rel="noopener">실제 Quick 스페이스 열기 (로그인 필요) ↗</a><button class="btn small" id="demoReset" type="button">처음으로</button></div></div>`;
+      <div class="actions"><a class="btn small" href="${esc(DATA.quickChatUrl)}" target="_blank" rel="noopener">미니앱 생성하러 가기 ↗</a><button class="btn small" id="demoReset" type="button">처음으로</button></div></div>`;
   view.innerHTML = `<section class="section"><div class="section-head"><h2>전체 현황</h2><span class="muted">${dot(DATA.baseDate)} 기준</span></div>${stats([
       ["인수인계 업무", DATA.handovers.length, "건"],
       ["전체 진행률", totalPercent(), "%"],
@@ -528,8 +528,8 @@ function viewApps() {
       <dl>${a.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
       <a class="btn primary" href="${esc(a.url)}" target="_blank" rel="noopener" aria-label="${esc(a.name)} 실제 미니앱 열기 ↗ (새 탭)">실제 미니앱 열기 ↗</a></li>`).join("")}</ul>
     <p class="muted apps-note">카드의 수치는 각 미니앱 기준의 요약이며 자동으로 갱신되지 않습니다. 이 사이트의 예시 데이터로 계산한 진행률·건수와 다를 수 있습니다.</p>
-    <section class="section space-link"><div><h2>AWS Quick 스페이스</h2><p class="muted">미니앱이 있는 Quick 스페이스로 이동합니다. 로그인이 필요할 수 있습니다.</p></div>
-      <a class="btn" href="${esc(DATA.quickSpaceUrl)}" target="_blank" rel="noopener" aria-label="Quick 스페이스 열기 ↗ (새 탭)">Quick 스페이스 열기 ↗</a></section>`;
+    <section class="section space-link"><div><h2>미니앱 만들기</h2><p class="muted">미니앱 생성은 Quick 화면에서 합니다. 만들면 이 목록에 자동으로 추가됩니다.</p></div>
+      <a class="btn" href="${esc(DATA.quickSpaceUrl)}" target="_blank" rel="noopener" aria-label="미니앱 생성하러 가기 ↗ (새 탭)">미니앱 생성하러 가기 ↗</a></section>`;
 }
 
 /* ---------- 체크리스트(이 사이트의 진행률 계산용) ---------- */

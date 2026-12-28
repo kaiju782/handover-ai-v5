@@ -178,8 +178,8 @@ const DATA = {
       { id: "checklist", words: ["인수인계", "체크"], name: "나의 인수인계 체크리스트", desc: "인수인계 진행 상태와 빠진 메모를 확인합니다.", app: 0 }
     ]
   },
-  quickChatUrl: "https://quick.aws.com/sn/account/074416823212/start/spaces/6338cd70adb941559fd9504b6d16e41e",
-  quickSpaceUrl: "https://quick.aws.com/sn/account/074416823212/start/spaces/6338cd70adb941559fd9504b6d16e41e"
+  quickChatUrl: "https://us-east-1.quicksight.aws.amazon.com/sn/account/musa-gyeongyeong/start/chat",
+  quickSpaceUrl: "https://us-east-1.quicksight.aws.amazon.com/sn/account/musa-gyeongyeong/start/chat"
 };
 
 if (typeof module !== "undefined") module.exports = DATA;
