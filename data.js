@@ -154,8 +154,8 @@ const DATA = {
       name: "케이워터기술 업무인계인수서",
       short: "업무인계인수서",
       desc: "정해진 서식에 맞춰 인계서를 쓰고, 비어 있는 항목을 확인합니다. 한글이나 워드 파일로 받을 수 있습니다.",
-      facts: [["서식", "별지 제12호"], ["미기재 경고", "13건"]],
-      url: "https://us-east-1.quicksight.aws.amazon.com/sn/account/musa-gyeongyeong/start/chat?conversationId=bb5009e1-0084-4287-9505-d55eb286da1f"
+      facts: [["서식", "별지 제12호"], ["작성률", "86%"]],
+      url: "https://us-east-1.quicksight.aws.amazon.com/sn/account/musa-gyeongyeong/start/apps?appId=b9405ca8-59b9-43dc-99c1-1c19173b26fc"
     },
     {
       name: "문서 검색·일괄 수정 도구",
