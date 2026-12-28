@@ -317,6 +317,8 @@ async function startEmbed() {
 
 /* ---------- 문서 올리기 ---------- */
 const UPLOAD_URL_TIMEOUT = 30000; // 업로드 주소 발급 제한 시간(밀리초). 파일 전송은 크기에 따라 오래 걸리므로 제한하지 않는다.
+const PDF_TIMEOUT = 75000; // PDF 변환 제한 시간(밀리초). Lambda 제한 시간 60초보다 길어야 한다.
+const PDF_MAX_BYTES = 4400000; // Lambda 요청 한도 6MB에서 base64로 늘어나는 크기를 뺀 값
 const UPLOAD_DONE = "올렸어요. 동기화 중이에요. 보통 1~2분 뒤 채팅에서 물어볼 수 있어요.";
 const UPLOAD_STATES = { wait: "대기", sending: "올리는 중", syncing: "동기화 중", done: "완료", failed: "실패" };
 const uploadInput = $("#uploadInput", demo), uploadList = $(".upload-list", uploadBox);
@@ -369,7 +371,30 @@ async function extractHwpxText(bytes) {
   return parts.join("\n\n");
 }
 
+// 한글 파일을 Lambda로 보낸다. Lambda가 PDF로 바꿔 S3에 바로 저장한다.
+async function uploadAsPdf(pdfUrl, file) {
+  if (file.size > PDF_MAX_BYTES) throw new Error("PDF로 바꿀 수 있는 크기(4.4MB)를 넘음");
+  const url = new URL(pdfUrl);
+  url.searchParams.set("name", file.name);
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file, signal: AbortSignal.timeout(PDF_TIMEOUT) });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(body?.error || `PDF 변환 응답 ${res.status}`);
+  if (!body?.key) throw new Error("PDF 변환 응답에 key가 없음");
+}
+
+// PDF 변환에 실패해 글자만 올렸으면 그 사유를, 아니면 빈 문자열을 돌려준다.
 async function uploadFile(apiUrl, file) {
+  const pdfUrl = window.EMBED_CONFIG?.PDF_API_URL?.trim();
+  let fallback = "";
+  if (pdfUrl && /\.hwpx?$/i.test(file.name)) {
+    try {
+      await uploadAsPdf(pdfUrl, file);
+      return "";
+    } catch (err) {
+      console.warn("PDF로 바꾸지 못해 마크다운으로 올립니다.", file.name, err);
+      fallback = `PDF 대신 글자만 올렸어요(${uploadError(err)}). `;
+    }
+  }
   file = await convertHwp(file);
   const url = `${apiUrl}${apiUrl.includes("?") ? "&" : "?"}upload=${encodeURIComponent(file.name)}`;
   const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(UPLOAD_URL_TIMEOUT) });
@@ -381,6 +406,7 @@ async function uploadFile(apiUrl, file) {
   if (!body?.uploadUrl) throw new Error("응답에 uploadUrl이 없음");
   const put = await fetch(body.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file });
   if (!put.ok) throw new Error(`파일 전송 응답 ${put.status}`);
+  return fallback;
 }
 
 function queueUploads(apiUrl, files) {
@@ -391,9 +417,9 @@ function queueUploads(apiUrl, files) {
     uploadQueue = uploadQueue.then(async () => {
       setUploadState(row, file.name, "sending");
       try {
-        await uploadFile(apiUrl, file);
-        setUploadState(row, file.name, "syncing", UPLOAD_DONE);
-        setTimeout(() => setUploadState(row, file.name, "done", "채팅에서 물어보세요."), 90000);
+        const note = await uploadFile(apiUrl, file);
+        setUploadState(row, file.name, "syncing", note + UPLOAD_DONE);
+        setTimeout(() => setUploadState(row, file.name, "done", note + "채팅에서 물어보세요."), 90000);
       } catch (err) {
         setUploadState(row, file.name, "failed", uploadError(err));
         console.warn("문서를 올리지 못했습니다.", file.name, err);
