@@ -200,8 +200,8 @@ function resetDemo() {
   demoSay(DATA.demo.greeting);
   // 실제 채팅으로 추가된 카드도 함께 지운다. 폴링과 knownApps는 그대로 두므로 지운 카드가 다시 붙거나
   // 중복되지 않고, 리셋 뒤에 새로 만든 미니앱만 추가된다(재촬영용).
-  // 계약 현황 대시보드는 채팅으로 만들어 달라고 하기 전에는 목록에 없다.
-  demoList.innerHTML = DATA.miniApps.filter((a) => !a.name.includes("계약 현황")).map((a) => appCard(a.short || a.name, a.desc, a.url)).join("");
+  // 처음에는 업무인계인수서만 보이고, 나머지는 채팅으로 만들면 추가된다.
+  demoList.innerHTML = DATA.miniApps.filter((a) => a.name.includes("업무인계인수서")).map((a) => appCard(a.short || a.name, a.desc, a.url)).join("");
   demoList.scrollTop = 0;
   countCards();
 }

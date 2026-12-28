@@ -155,7 +155,7 @@ const DATA = {
       short: "업무인계인수서",
       desc: "정해진 서식에 맞춰 인계서를 쓰고, 비어 있는 항목을 확인합니다. 한글이나 워드 파일로 받을 수 있습니다.",
       facts: [["서식", "별지 제12호"], ["미기재 경고", "13건"]],
-      url: "https://quick.aws.com/sn/accounts/074416823212/apps/49f44f4a-ec59-4cec-a871-350c767ed3e3/public/app"
+      url: "https://us-east-1.quicksight.aws.amazon.com/sn/account/musa-gyeongyeong/start/chat?conversationId=bb5009e1-0084-4287-9505-d55eb286da1f"
     },
     {
       name: "문서 검색·일괄 수정 도구",
