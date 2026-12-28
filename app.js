@@ -223,13 +223,14 @@ const setEmbedStatus = (text) => { $(".embed-status", demo).textContent = text; 
 async function connectEmbed(apiUrl, signal) {
   const res = await fetch(apiUrl, { signal });
   if (!res.ok) throw new Error(`임베드 API 응답 ${res.status}`);
-  const embedUrl = (await res.json())?.embedUrl;
+  const { embedUrl, agentArn } = (await res.json()) ?? {};
   if (!embedUrl) throw new Error("응답에 embedUrl이 없음");
   while (!window.QuickSightEmbedding && !signal.aborted) await sleep(100);
   signal.throwIfAborted();
   const ctx = await window.QuickSightEmbedding.createEmbeddingContext();
   signal.throwIfAborted();
-  await ctx.embedQuickChat({ url: embedUrl, container: "#quickChatEmbed", height: "100%", width: "100%" }, {});
+  const contentOptions = agentArn ? { fixedAgentArn: agentArn } : {}; // agentArn은 응답에 없을 수도 있다.
+  await ctx.embedQuickChat({ url: embedUrl, container: "#quickChatEmbed", height: "100%", width: "100%" }, contentOptions);
 }
 
 /* ---------- 실제 채팅으로 만든 미니앱 자동 추가 ---------- */
