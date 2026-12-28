@@ -234,7 +234,7 @@ async function connectEmbed(apiUrl, signal) {
 }
 
 /* ---------- 실제 채팅으로 만든 미니앱 자동 추가 ---------- */
-const APPS_POLL = 60000; // 앞 요청이 끝난 뒤 다음 요청까지의 간격(밀리초)
+const APPS_POLL = 600000; // 앞 요청이 끝난 뒤 다음 요청까지의 간격(밀리초)
 const APPS_TIMEOUT = 60000; // 응답이 없는 요청 하나 때문에 폴링이 멈추지 않도록 끊는 시간(밀리초)
 const appUrl = (id) => `https://quick.aws.com/sn/accounts/722936253985/apps/${encodeURIComponent(id)}/public/app`;
 let knownApps = null; // 기준선과 이미 추가한 AppId. null이면 아직 기준선을 잡지 못한 상태다.
