@@ -327,7 +327,42 @@ function uploadError(err) {
   return err?.message || String(err);
 }
 
+
+async function convertHwp(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let text = "";
+  if (/\.hwp$/i.test(file.name)) {
+    text = (await HwpLite.inspect(bytes)).text;
+  } else if (/\.hwpx$/i.test(file.name)) {
+    text = await extractHwpxText(bytes);
+  } else return file;
+  if (!text.trim()) throw new Error("한글 파일에서 글자를 찾지 못했어요");
+  const name = file.name.replace(/\.hwpx?$/i, "") + ".md";
+  return new File(["# " + file.name + "\n\n" + text], name, { type: "text/markdown" });
+}
+async function extractHwpxText(bytes) {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const parts = [];
+  for (let i = 0; i + 30 < bytes.length; i++) {
+    if (dv.getUint32(i, true) !== 0x04034b50) continue;
+    const method = dv.getUint16(i + 8, true);
+    const size = dv.getUint32(i + 18, true);
+    const nameLen = dv.getUint16(i + 26, true), extraLen = dv.getUint16(i + 28, true);
+    const name = new TextDecoder().decode(bytes.slice(i + 30, i + 30 + nameLen));
+    const start = i + 30 + nameLen + extraLen;
+    if (/Contents\/section\d+\.xml$/.test(name) && size > 0) {
+      let data = bytes.slice(start, start + size);
+      if (method === 8) data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+      const xml = new TextDecoder().decode(data);
+      parts.push(xml.replace(/<[^>]+>/g, "\n").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&amp;/g,"&").split("\n").map(x=>x.trim()).filter(Boolean).join("\n"));
+    }
+    i = start + size - 1;
+  }
+  return parts.join("\n\n");
+}
+
 async function uploadFile(apiUrl, file) {
+  file = await convertHwp(file);
   const url = `${apiUrl}${apiUrl.includes("?") ? "&" : "?"}upload=${encodeURIComponent(file.name)}`;
   const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(UPLOAD_URL_TIMEOUT) });
   if (!res.ok) throw new Error(`업로드 주소 요청 응답 ${res.status}`);
