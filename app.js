@@ -602,6 +602,87 @@ function viewApps() {
       <a class="btn" href="${esc(DATA.quickSpaceUrl)}" target="_blank" rel="noopener" aria-label="미니앱 생성하러 가기 ↗ (새 탭)">미니앱 생성하러 가기 ↗</a></section>`;
 }
 
+/* ---------- ERP 연동 시연(가상) ---------- */
+// 실제 ERP와 연결된 화면이 아니다. 공개 계약 데이터 19건으로 흐름만 재현한다.
+const erpState = { loaded: false, loading: false, role: "staff", approved: false, syncedAt: "" };
+const erpReview = () => DATA.contracts
+  .filter((c) => { const d = (new Date(c.end) - new Date(DATA.baseDate)) / 864e5; return d >= 0 && d <= 90 && c.amount >= 20000000; })
+  .sort((a, b) => a.end.localeCompare(b.end));
+
+function viewErp() {
+  const soon = soonContracts();
+  const review = erpReview();
+  const missing = DATA.handovers.flatMap((h) => h.checks.map((c, i) => ({ h, text: c.text, done: isDone(h, i) })).filter((x) => !x.done));
+  const staff = erpState.role === "staff";
+  const visibleHandovers = staff ? DATA.handovers.slice(0, 2) : DATA.handovers;
+  const mask = (v) => staff ? "권한 없음" : v;
+  const loaded = erpState.loaded;
+
+  view.innerHTML = head("ERP 연동 시연", "시연용 가상 ERP 연동(공개 계약 데이터 19건 기반)입니다. 실제 케이워터기술 내부 ERP와 연결되어 있지 않습니다.",
+    `<button class="btn primary" id="erpLoad" type="button" ${erpState.loading ? "disabled" : ""}>${erpState.loading ? "불러오는 중…" : loaded ? "ERP 데이터 다시 불러오기(읽기 전용 동기화)" : "ERP 데이터 불러오기(읽기 전용 동기화)"}</button>`)
+    + `<ol class="erp-steps">
+        <li class="${loaded ? "done" : "now"}"><b>1</b> ERP 데이터 불러오기</li>
+        <li class="${loaded ? "now" : ""}"><b>2</b> 자동 알림·위험 신호</li>
+        <li><b>3</b> 권한별 조회</li>
+        <li class="${erpState.approved ? "done" : ""}"><b>4</b> AI 초안 확인·승인</li>
+      </ol>
+      <p class="approval-note" role="status">${loaded
+        ? `읽기 전용 동기화 완료 · ${esc(erpState.syncedAt)} · 계약 ${DATA.contracts.length}건, 인수인계 ${DATA.handovers.length}건을 수기 입력 없이 채웠습니다. 원본 ERP 데이터는 바뀌지 않았습니다.`
+        : "아직 불러오지 않았습니다. 위 버튼을 누르면 계약·인수인계 현황이 자동으로 채워집니다."}</p>`
+    + (loaded ? `
+    <section class="section"><div class="section-head"><h2>자동으로 채워진 현황</h2><span class="muted">${dot(DATA.baseDate)} 기준 · 수기 입력 없음</span></div>${stats([
+      ["계약", DATA.contracts.length, "건"],
+      ["계약 합계", staff ? "—" : eok(sum(DATA.contracts)), staff ? "" : "억 원"],
+      ["인수인계", DATA.handovers.length, "건"],
+      ["전체 진행률", totalPercent(), "%"]
+    ])}</section>
+
+    <section class="section"><div class="section-head"><h2>자동 알림 · 위험 신호</h2><span class="muted">조건에 맞는 건만 자동 분류</span></div>
+      <div class="erp-alerts">
+        <article><h3>만료 임박 계약 <span>${soon.length}건</span></h3><ul>${soon.map((c) => `<li>${esc(c.name)} <small>${dot(c.end)} 만료</small></li>`).join("")}</ul></article>
+        <article><h3>지급·검토 대상 <span>${review.length}건</span></h3><ul>${review.map((c) => `<li>${esc(c.name)} <small>검수·정산 확인 · ${mask(won(c.amount) + "원")}</small></li>`).join("") || "<li>해당 없음</li>"}</ul></article>
+        <article><h3>미기재 인계 항목 <span>${missing.length}건</span></h3><ul>${missing.slice(0, 5).map((x) => `<li>${esc(x.h.name)} <small>${esc(x.text)}</small></li>`).join("")}${missing.length > 5 ? `<li><small>이 밖에 ${missing.length - 5}건</small></li>` : ""}</ul></article>
+      </div></section>
+
+    <section class="section"><div class="section-head"><h2>권한별 조회</h2>
+      <div class="erp-role" role="group" aria-label="권한 선택">
+        <button class="btn small${staff ? " primary" : ""}" type="button" data-role="staff" aria-pressed="${staff}">일반 담당자</button>
+        <button class="btn small${staff ? "" : " primary"}" type="button" data-role="lead" aria-pressed="${!staff}">팀장·관리자</button>
+      </div></div>
+      <p class="muted erp-role-note">${staff
+        ? "일반 담당자 화면: 자기 업무 2건만 보이고, 계약 금액·업체는 가려집니다."
+        : "팀장·관리자 화면: 전체 업무 5건과 계약 금액·업체까지 보입니다."}</p>
+      <div class="table-wrap"><table class="stack"><thead><tr><th>인수인계 업무</th><th>진행률</th><th>완료 예정일</th></tr></thead>
+      <tbody>${visibleHandovers.map((h) => `<tr><th scope="row">${esc(h.name)}</th><td data-label="진행률">${progress(percent(h), h.name)}</td><td data-label="완료 예정일">${dot(h.due)}</td></tr>`).join("")}</tbody></table></div>
+      <div class="table-wrap erp-gap"><table class="stack"><thead><tr><th>만료 임박 계약</th><th>계약 업체</th><th class="num">금액(원)</th><th>만료일</th></tr></thead>
+      <tbody>${soon.map((c) => `<tr><th scope="row">${esc(c.name)}</th><td data-label="계약 업체">${mask(esc(c.vendor))}</td><td data-label="금액(원)" class="num">${mask(won(c.amount))}</td><td data-label="만료일">${dot(c.end)}</td></tr>`).join("")}</tbody></table></div>
+    </section>
+
+    <section class="section"><div class="section-head"><h2>AI 초안 → 담당자 확인</h2><span class="status ${erpState.approved ? "done" : "soon"}">${erpState.approved ? "담당자 승인 완료" : "승인 전 · 원본 미변경"}</span></div>
+      <article class="erp-draft"><h3>인수인계 현황 요약 (AI 초안)</h3>
+        <p>계약 ${DATA.contracts.length}건 중 60일 안에 만료되는 계약은 ${soon.length}건입니다. 인수인계 전체 진행률은 ${totalPercent()}%이고, 아직 끝나지 않은 확인사항은 ${missing.length}건입니다. 먼저 챙길 일은 ${esc(soon[0]?.name || "없음")} 갱신 여부 확인입니다.</p>
+        <p class="muted">이 초안은 읽기 전용 데이터로 만들었습니다. 담당자가 확인·승인하기 전에는 원본이 바뀌지 않습니다.</p>
+        ${erpState.approved
+          ? `<p><strong>승인됐습니다.</strong> 그래도 이 시연에서는 실제 ERP 원본을 바꾸지 않습니다.</p>`
+          : `<button class="btn primary" id="erpApprove" type="button">담당자 확인·승인</button>`}
+      </article></section>` : "");
+
+  $("#erpLoad").onclick = async () => {
+    erpState.loading = true;
+    viewErp();
+    await sleep(900);
+    erpState.loading = false;
+    erpState.loaded = true;
+    erpState.syncedAt = today();
+    viewErp();
+    toast("ERP 데이터를 불러왔습니다. 원본은 바뀌지 않았습니다.");
+  };
+  $$("[data-role]", view).forEach((b) => b.onclick = () => { erpState.role = b.dataset.role; viewErp(); });
+  const approve = $("#erpApprove", view);
+  if (approve) approve.onclick = () => { erpState.approved = true; viewErp(); toast("승인했습니다. 원본 ERP 데이터는 바뀌지 않았습니다."); };
+}
+
+
 /* ---------- 체크리스트(이 사이트의 진행률 계산용) ---------- */
 function viewChecklist() {
   view.innerHTML = `<a class="back" href="#/handover">인수인계 목록</a>`
@@ -630,7 +711,8 @@ function route(first) {
     home: viewHome,
     handover: sub === "form" ? () => viewForm(id) : sub === "checklist" ? viewChecklist : viewHandover,
     contracts: viewContracts,
-    apps: viewApps
+    apps: viewApps,
+    erp: viewErp
   };
   const name = Object.hasOwn(views, page) ? page : "home";
   demo.hidden = uploadBox.hidden = name !== "home";
