@@ -9,7 +9,7 @@
 | `index.html` | 화면 뼈대. QuickSight Embedding SDK 2.11.3(unpkg), `config.js`, `data.js`, `app.js`를 불러옵니다. |
 | `config.js` | Lambda 함수 URL 설정 |
 | `data.js` | 예시 데이터 |
-| `app.js` | 화면 전환, 시연 채팅, Quick 채팅 임베드(`startEmbed`) |
+| `app.js` | 화면 전환, 시연 채팅, Quick 채팅 임베드(`startEmbed`), 문서 올리기(`uploadFile`) |
 | `style.css` | 스타일 |
 
 ## 함수 URL 넣는 법
@@ -42,3 +42,15 @@ window.EMBED_CONFIG = { EMBED_API_URL: "https://xxxxxxxx.lambda-url.ap-northeast
 - 메뉴를 옮겨도 채팅 프레임을 없애지 않고 숨기기만 하므로 대화가 유지됩니다.
 - 연결에 성공하면 함수 URL에 `?apps=1`을 붙여 7초 간격으로 미니앱 목록을 확인하고, 연결 뒤 새로 생긴 앱을 오른쪽 목록 맨 앞에 추가합니다. 함수는 `{"apps": [{"id", "name", "created"}]}` 형식으로 답해야 합니다. 실패하면 콘솔 경고만 남기고 계속 재시도합니다.
 - ‘처음으로’를 누르면 추가된 카드가 지워지고, 그 뒤에 새로 만든 앱만 다시 추가됩니다.
+
+## 문서 올리기
+
+첫 화면 채팅 패널 머리글의 ‘문서 올리기’를 누르면 파일을 여러 개 고를 수 있습니다. 실제 Quick 채팅이 연결된 뒤에도 버튼이 보입니다.
+
+1. 함수 URL에 `?upload=<URL 인코딩한 파일 이름>`을 붙여 GET으로 요청합니다. 함수는 `{"uploadUrl": "https://...", "key": "..."}` 형식으로 답해야 합니다.
+2. 받은 `uploadUrl`로 파일 본문을 PUT으로 보냅니다. `Content-Type`은 파일 형식이고, 알 수 없으면 `application/octet-stream`입니다.
+3. 파일을 하나씩 차례로 올리며 채팅 패널 위에 파일별 상태(대기, 올리는 중, 완료, 실패)를 표시합니다. 한 파일이 실패해도 사유를 표시하고 다음 파일을 계속 올립니다.
+
+- `EMBED_API_URL`이 비어 있으면 파일 선택창 대신 미연결 안내가 나옵니다.
+- `uploadUrl` 쪽(S3 버킷 등)의 CORS에도 이 사이트 주소, `PUT` 메서드, `Content-Type` 헤더를 허용해야 합니다.
+- ‘처음으로’를 누르면 화면에서 끝난 항목만 지워집니다. 이미 올린 파일은 삭제되지 않습니다.

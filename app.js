@@ -97,7 +97,8 @@ const demo = document.createElement("section");
 demo.className = "demo";
 demo.setAttribute("aria-label", "미니앱 만들기 시연");
 demo.innerHTML = `<section class="demo-chat" aria-labelledby="demoChatTitle">
-    <header><h2 id="demoChatTitle">AI 도우미</h2><p class="demo-label">${esc(DATA.demo.label)}</p><p class="embed-status" role="status"></p></header>
+    <header><div><h2 id="demoChatTitle">AI 도우미</h2><p class="demo-label">${esc(DATA.demo.label)}</p><p class="embed-status" role="status"></p></div>
+      <button class="btn small" id="uploadBtn" type="button">문서 올리기</button><input id="uploadInput" type="file" multiple hidden></header>
     <div id="quickChatEmbed" hidden></div>
     <div class="demo-log" role="log" aria-live="polite" tabindex="0" aria-label="대화 내용"></div>
     <div class="demo-chips" role="group" aria-label="예시 요청">${DATA.demo.chips.map((c) => `<button type="button">${esc(c)}</button>`).join("")}</div>
@@ -110,7 +111,12 @@ demo.innerHTML = `<section class="demo-chat" aria-labelledby="demoChatTitle">
     <ul></ul>
   </section>`;
 const homeTop = document.createElement("div"); // 현황판 제목 줄
-main.append(homeTop, demo, view);
+// 올리기 진행 상태. 메뉴를 옮겨도 유지되고, 채팅 패널 높이를 줄이지 않도록 패널 밖에 둔다.
+const uploadBox = document.createElement("div");
+uploadBox.className = "upload no-print";
+uploadBox.setAttribute("aria-live", "polite");
+uploadBox.innerHTML = `<p class="upload-notice"></p><ul class="upload-list" aria-label="문서 올리기 상태"></ul>`;
+main.append(homeTop, uploadBox, demo, view);
 const demoLog = $(".demo-log", demo), demoList = $(".demo-apps ul", demo), demoInput = $("#demoInput", demo);
 let demoRun = 0; // 값이 바뀌면 진행 중이던 이전 시연은 멈춘다.
 let demoBusy = false;
@@ -300,6 +306,74 @@ async function startEmbed() {
   }
 }
 
+/* ---------- 문서 올리기 ---------- */
+const UPLOAD_URL_TIMEOUT = 30000; // 업로드 주소 발급 제한 시간(밀리초). 파일 전송은 크기에 따라 오래 걸리므로 제한하지 않는다.
+const UPLOAD_DONE = "올렸어요. 잠시 뒤 채팅에서 물어볼 수 있어요.";
+const UPLOAD_STATES = { wait: "대기", sending: "올리는 중", done: "완료", failed: "실패" };
+const uploadInput = $("#uploadInput", demo), uploadList = $(".upload-list", uploadBox);
+const uploadApiUrl = () => window.EMBED_CONFIG?.EMBED_API_URL?.trim();
+const setUploadNotice = (text) => { $(".upload-notice", uploadBox).textContent = text; };
+let uploadQueue = Promise.resolve(); // 파일은 고른 순서대로 하나씩 올린다.
+
+function setUploadState(row, fileName, status, detail = "") {
+  row.dataset.state = status;
+  row.innerHTML = `<span class="upload-name">${esc(fileName)}</span><b>${UPLOAD_STATES[status]}</b>${detail ? `<span class="upload-detail">${esc(detail)}</span>` : ""}`;
+}
+
+function uploadError(err) {
+  if (err?.name === "TimeoutError") return "시간 초과";
+  if (err instanceof TypeError) return "서버에 연결하지 못함(네트워크 또는 CORS 오류)";
+  return err?.message || String(err);
+}
+
+async function uploadFile(apiUrl, file) {
+  const url = `${apiUrl}${apiUrl.includes("?") ? "&" : "?"}upload=${encodeURIComponent(file.name)}`;
+  const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(UPLOAD_URL_TIMEOUT) });
+  if (!res.ok) throw new Error(`업로드 주소 요청 응답 ${res.status}`);
+  const body = await res.json().catch((err) => {
+    throw err?.name === "SyntaxError" ? new Error("업로드 주소 응답이 JSON이 아님") : err;
+  });
+  // ?upload를 아직 지원하지 않는 Lambda는 {embedUrl}로 답하므로 여기서 걸러진다.
+  if (!body?.uploadUrl) throw new Error("응답에 uploadUrl이 없음");
+  const put = await fetch(body.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file });
+  if (!put.ok) throw new Error(`파일 전송 응답 ${put.status}`);
+}
+
+function queueUploads(apiUrl, files) {
+  files.forEach((file) => {
+    const row = document.createElement("li");
+    setUploadState(row, file.name, "wait");
+    uploadList.append(row);
+    uploadQueue = uploadQueue.then(async () => {
+      setUploadState(row, file.name, "sending");
+      try {
+        await uploadFile(apiUrl, file);
+        setUploadState(row, file.name, "done", UPLOAD_DONE);
+      } catch (err) {
+        setUploadState(row, file.name, "failed", uploadError(err));
+        console.warn("문서를 올리지 못했습니다.", file.name, err);
+      }
+    });
+  });
+}
+
+// 끝난 항목만 지운다. 대기 중이거나 올리는 중인 파일은 계속 보여 준다.
+function clearUploads() {
+  setUploadNotice("");
+  $$("[data-state=done], [data-state=failed]", uploadList).forEach((row) => row.remove());
+}
+
+$("#uploadBtn", demo).onclick = () => {
+  if (!uploadApiUrl()) return setUploadNotice("문서 올리기가 아직 연결되지 않았어요(미연결). config.js에 EMBED_API_URL을 설정해 주세요.");
+  setUploadNotice("");
+  uploadInput.click();
+};
+uploadInput.onchange = () => {
+  const files = [...uploadInput.files];
+  uploadInput.value = ""; // 같은 파일을 다시 골라도 change가 발생하게 한다.
+  queueUploads(uploadApiUrl(), files);
+};
+
 /* ---------- 현황판 ---------- */
 function viewHome() {
   const soon = soonContracts();
@@ -318,7 +392,7 @@ function viewHome() {
       ${soon.length ? `<div class="table-wrap"><table class="stack"><thead><tr><th>계약명</th><th>계약 방법</th><th>만료일</th></tr></thead><tbody>${soon.map((c) => `<tr><th scope="row">${esc(c.name)}</th><td data-label="계약 방법">${c.method}</td><td data-label="만료일">${dot(c.end)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="empty">해당 계약이 없습니다.</p>`}
     </section>`;
   demoLog.scrollTop = demoLog.scrollHeight;
-  $("#demoReset").onclick = () => { resetDemo(); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  $("#demoReset").onclick = () => { resetDemo(); clearUploads(); window.scrollTo({ top: 0, behavior: "smooth" }); };
   startEmbed();
 }
 
@@ -488,7 +562,7 @@ function route(first) {
     apps: viewApps
   };
   const name = Object.hasOwn(views, page) ? page : "home";
-  demo.hidden = name !== "home";
+  demo.hidden = uploadBox.hidden = name !== "home";
   if (demo.hidden) homeTop.replaceChildren();
   views[name]();
   // 첫 화면에는 고정 채팅 패널이 있으므로 팝업 도우미는 다른 메뉴에서만 보인다.

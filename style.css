@@ -128,10 +128,19 @@ tfoot td, tfoot th { background: var(--soft); font-weight: 700; }
 
 .demo { display: grid; grid-template-columns: minmax(400px, 5fr) 8fr; grid-template-rows: minmax(0, 1fr); gap: 28px; height: clamp(580px, calc(100dvh - 232px), 860px); }
 .demo-chat, .demo-apps { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid #a6b0bd; border-radius: 8px; overflow: hidden; background: var(--white); }
-.demo-chat header { padding: 14px 22px; background: var(--navy); color: var(--white); }
+.demo-chat header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 22px; background: var(--navy); color: var(--white); }
 .demo-chat h2 { color: inherit; font-size: 1.35rem; }
 .demo-chat header p { font-size: .88rem; color: #ccd7e8; }
 .demo-chat header .embed-status { font-size: .8rem; }
+.demo-chat header .btn { flex: none; }
+.upload-notice:not(:empty) { margin-bottom: 14px; padding: 10px 18px; background: var(--soft); color: var(--alert); font-weight: 600; }
+.upload-list { list-style: none; margin: 0 0 14px; padding: 0 18px; max-height: 190px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; }
+.upload-list:empty { display: none; }
+.upload-list li { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 8px 0; }
+.upload-list li + li { border-top: 1px solid var(--line); }
+.upload-list b { color: var(--navy); }
+.upload-detail { color: var(--muted); }
+.upload-list [data-state=failed] :is(b, .upload-detail) { color: var(--alert); }
 /* 실제 Quick 채팅: 머리글을 빼고도 임베드가 520px 이상이 되도록 패널 높이를 확보한다. */
 #quickChatEmbed { flex: 1; min-height: 520px; }
 #quickChatEmbed iframe { display: block; border: 0; }
