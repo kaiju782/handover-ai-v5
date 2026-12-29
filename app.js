@@ -98,8 +98,7 @@ appsSection.innerHTML = `<div class="section-head">
   <p class="muted apps-note">AWS Quick 보안 정책으로 페이지 안 임베드는 막혀 있어, 카드를 누르면 새 탭에서 실제 미니앱이 열립니다. 카드의 수치는 각 미니앱 기준의 요약이며 자동으로 갱신되지 않습니다.</p>`;
 const homeTop = document.createElement("div");
 homeTop.className = "home-top";
-const pageView = $("#pageView");
-pageView.append(homeTop, appsSection, view);
+main.append(homeTop, appsSection, view);
 const appsList = $("#homeAppsList", appsSection);
 
 const recipeOfApp = (appIndex) => DATA.demo.recipes.find((r) => r.app === appIndex) || null;
@@ -119,9 +118,9 @@ function renderPublicApps() {
   updateAppsCount();
 }
 
-/* ---------- AI 도우미 화면: 연결 실패 시에만 보이는 로컬 시연 화면 ---------- */
-const assistantView = $("#assistantView"), aiPanel = $("#aiPanel"), embedBox = $("#quickChatEmbed"), skeleton = $("#aiSkeleton"),
-  fallback = $("#demoFallback"), aiStatus = $("#aiStatus"), aiChips = $("#aiChips");
+/* ---------- 도우미 패널: 연결 실패 시에만 보이는 로컬 시연 화면 ---------- */
+const joule = $("#joule"), embedBox = $("#quickChatEmbed"), skeleton = $("#jouleSkeleton"),
+  fallback = $("#demoFallback"), jouleStatus = $("#jouleStatus");
 const demoLog = $(".demo-log", fallback), demoInput = $("#demoInput", fallback);
 
 // 영상 속도는 여기서 조절한다(밀리초). 각 값은 앞 단계가 나타난 뒤의 대기 시간이다.
@@ -131,7 +130,7 @@ let demoBusy = false;
 
 function setDemoBusy(on) {
   demoBusy = on;
-  $$("#aiChips button, .demo-form button", assistantView).forEach((b) => b.setAttribute("aria-disabled", String(on)));
+  $$(".demo-form button", joule).forEach((b) => b.setAttribute("aria-disabled", String(on)));
 }
 function demoSay(text, cls = "") {
   const el = document.createElement("div");
@@ -164,6 +163,7 @@ async function runDemo(text) {
       const list = soonContracts();
       return `60일 안에 만료되는 계약은 ${list.length}건이에요. ${list.map((c) => `${c.name}(${dot(c.end)})`).join(", ")}`;
     }
+    if (/누구|담당/.test(q)) return `계약·구매 업무는 인계자 ${person(P.from)}, 인수자 ${person(P.to)}에게 물어보면 돼요. 계약별 담당자는 시연 데이터에 따로 없어요.`;
     if (/인수인계|진행/.test(q)) return `인수인계는 ${DATA.handovers.length}건, 전체 진행률 ${totalPercent()}%예요. ${DATA.handovers.map((h) => `${h.name} ${percent(h)}%`).join(", ")}`;
     if (/계약/.test(q)) return `계약은 ${DATA.contracts.length}건, 합계 ${eok(sum(DATA.contracts))}억 원이에요.`;
     if (/현황|상황|알려/.test(q)) return `인수인계 ${DATA.handovers.length}건(진행률 ${totalPercent()}%), 계약 ${DATA.contracts.length}건·${eok(sum(DATA.contracts))}억 원이에요.`;
@@ -180,8 +180,8 @@ async function runDemo(text) {
   if (!await wait(PACE.reply)) return;
   typing.remove();
   demoSay(statusAnswer || (!recipe ? "현황을 묻거나, 계약 현황·문서 검색·회의록 요약·인수인계 미니앱을 만들어 달라고 해 보세요."
-    : again ? "이미 왼쪽 미니앱 목록에 있어요. 카드를 표시해 드렸어요."
-    : "미니앱을 만들었어요. 왼쪽 미니앱 목록 맨 앞에 추가했어요."));
+    : again ? "이미 오른쪽 미니앱 목록에 있어요. 카드를 표시해 드렸어요."
+    : "미니앱을 만들었어요. 오른쪽 미니앱 목록 맨 앞에 추가했어요."));
   if (recipe) {
     if (!await wait(PACE.card)) return;
     if (again) {
@@ -214,47 +214,27 @@ $(".demo-form", fallback).onsubmit = (e) => {
   runDemo(text);
 };
 
-/* ---------- 패널 상태와 추천 질문 ---------- */
-function setAiState(next) {
-  aiPanel.dataset.state = next;
-  assistantView.dataset.state = next;
+/* ---------- 패널 상태 ---------- */
+function setJouleState(next) {
+  joule.dataset.state = next;
   embedBox.hidden = next === "failed";
   skeleton.hidden = next !== "loading";
   fallback.hidden = next !== "failed";
-  aiStatus.textContent = next === "loading" ? "연결 중…" : next === "live" ? "AWS Quick 연결됨" : "연결 실패 · 시연 화면";
-  $$("#aiChips button", assistantView).forEach((b) => { b.disabled = next === "loading"; });
+  jouleStatus.textContent = next === "loading" ? "연결 중…" : next === "live" ? "AWS Quick 연결됨" : "연결 실패 · 시연 화면";
+  // 시연 화면에는 AWS Quick 이름표를 붙이지 않는다.
+  $("#jouleTag").textContent = next === "failed" ? "시연 화면" : "AWS Quick";
 }
 
-aiChips.innerHTML = DATA.demo.chips.map((c) => `<button type="button">${esc(c)}</button>`).join("");
-async function copyPrompt(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast("질문을 복사했습니다. 채팅 입력칸에 붙여 넣어 주세요.");
-  } catch {
-    toast(`채팅 입력칸에 ‘${text}’라고 입력해 주세요.`);
-  }
+/* ---------- 도우미 패널 접기·펼치기 ---------- */
+const appShell = $("#appShell"), jouleCollapse = $("#jouleCollapse"), jouleReopen = $("#jouleReopen");
+function setJouleCollapsed(on) {
+  appShell.classList.toggle("joule-collapsed", on);
+  jouleCollapse.setAttribute("aria-expanded", String(!on));
+  jouleReopen.hidden = !on;
+  jouleReopen.setAttribute("aria-expanded", String(!on));
 }
-aiChips.onclick = (e) => {
-  const btn = e.target.closest("button");
-  if (!btn || btn.disabled) return;
-  const text = btn.textContent;
-  const mode = aiPanel.dataset.state;
-  // 실제 Quick 채팅은 다른 출처 iframe이라 입력칸에 바로 넣을 수 없다. 복사해서 붙여넣게 한다.
-  if (mode === "live") copyPrompt(text);
-  else if (mode === "failed") runDemo(text);
-};
-
-/* ---------- 왼쪽 사이드바 서랍(좁은 화면) ---------- */
-const appShell = $("#appShell"), navToggle = $("#navToggle"), sideClose = $("#sideClose"), sideBackdrop = $("#sideBackdrop");
-function setNavOpen(on) {
-  appShell.classList.toggle("nav-open", on);
-  navToggle.setAttribute("aria-expanded", String(on));
-  sideBackdrop.hidden = !on;
-}
-navToggle.onclick = () => setNavOpen(!appShell.classList.contains("nav-open"));
-sideClose.onclick = () => setNavOpen(false);
-sideBackdrop.onclick = () => setNavOpen(false);
-$("#nav").addEventListener("click", (e) => { if (e.target.closest("a")) setNavOpen(false); });
+jouleCollapse.onclick = () => setJouleCollapsed(true);
+jouleReopen.onclick = () => setJouleCollapsed(false);
 
 /* ---------- 실제 Quick 채팅 임베드 ---------- */
 const EMBED_TIMEOUT = 30000; // 함수 호출, SDK 로드, 임베드 생성을 합친 제한 시간(밀리초)
@@ -336,7 +316,7 @@ function enableRefresh(apiUrl) {
 }
 
 function failEmbed(err) {
-  setAiState("failed");
+  setJouleState("failed");
   demoLog.replaceChildren();
   demoSay(DATA.demo.greeting);
   console.warn("Quick 채팅 임베드에 실패해 시연 화면을 보여 줍니다.", err);
@@ -360,7 +340,7 @@ async function startEmbed() {
     ]);
     // 스켈레톤은 실제 Quick 프레임이 뜰 때까지(최대 15초) 유지한다. 그동안 로컬 시연 채팅은 보이지 않는다.
     await Promise.race([frameLoaded, sleep(FRAME_WAIT)]);
-    setAiState("live");
+    setJouleState("live");
     pollApps(apiUrl);
     enableRefresh(apiUrl);
   } catch (err) {
@@ -378,7 +358,7 @@ const PDF_TIMEOUT = 75000; // PDF 변환 제한 시간(밀리초). Lambda 제한
 const PDF_MAX_BYTES = 4400000; // Lambda 요청 한도 6MB에서 base64로 늘어나는 크기를 뺀 값
 const UPLOAD_DONE = "올렸어요. 동기화 중이에요. 보통 1~2분 뒤 채팅에서 물어볼 수 있어요.";
 const UPLOAD_STATES = { wait: "대기", sending: "올리는 중", syncing: "동기화 중", done: "완료", failed: "실패" };
-const uploadTray = $("#uploadTray"), uploadBtn = $("#uploadBtn"), uploadBackdrop = $("#uploadBackdrop");
+const uploadTray = $("#uploadTray"), uploadBtn = $("#uploadBtn");
 const uploadInput = $("#uploadInput"), uploadList = $(".upload-list", uploadTray), uploadNotice = $(".upload-notice", uploadTray);
 const uploadApiUrl = () => window.EMBED_CONFIG?.EMBED_API_URL?.trim();
 const setUploadNotice = (text) => { uploadNotice.textContent = text; };
@@ -494,17 +474,10 @@ function clearUploads() {
 function setTray(open) {
   uploadTray.hidden = !open;
   uploadBtn.setAttribute("aria-expanded", String(open));
-  if (open) $("#uploadPick").focus({ preventScroll: true });
-  else uploadBtn.focus({ preventScroll: true });
+  if (open) uploadTray.scrollIntoView({ block: "nearest" });
 }
-uploadBtn.onclick = () => { setNavOpen(false); setTray(true); };
-$("#uploadClose").onclick = () => setTray(false);
-uploadBackdrop.onclick = () => setTray(false);
-document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape") return;
-  if (!uploadTray.hidden) setTray(false);
-  else setNavOpen(false);
-});
+uploadBtn.onclick = () => setTray(uploadTray.hidden);
+$("#uploadClose").onclick = () => { setTray(false); uploadBtn.focus(); };
 $("#uploadPick").onclick = () => {
   if (!uploadApiUrl()) return setUploadNotice("문서 올리기가 아직 연결되지 않았어요(미연결). config.js에 EMBED_API_URL을 설정해 주세요.");
   setUploadNotice("");
@@ -667,7 +640,7 @@ function viewApps() {
       <dl>${a.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
       <a class="btn primary" href="${esc(a.url)}" target="_blank" rel="noopener" aria-label="${esc(a.name)} 실제 미니앱 열기 ↗ (새 탭)">실제 미니앱 열기 ↗</a></li>`).join("")}</ul>
     <p class="muted apps-note">카드의 수치는 각 미니앱 기준의 요약이며 자동으로 갱신되지 않습니다. 이 사이트의 예시 데이터로 계산한 진행률·건수와 다를 수 있습니다.</p>
-    <p class="muted space-note">새 미니앱 만들기는 관리자(Owner) 계정으로 AWS Quick 콘솔에서 합니다(로그인 필요). 작성자용 링크는 왼쪽 사이드바 맨 아래에 있습니다.</p>`;
+    <p class="muted space-note">새 미니앱 만들기는 작성자 계정으로 AWS Quick 콘솔에서 합니다(로그인 필요 · 작성자용). 작성자 줄 링크는 페이지 맨 아래에 있습니다.</p>`;
 }
 
 /* ---------- 체크리스트(이 사이트의 진행률 계산용) ---------- */
@@ -700,35 +673,19 @@ function route(first) {
     contracts: viewContracts,
     apps: viewApps
   };
-  const isAssistant = page === "assistant";
-  const name = isAssistant ? "assistant" : Object.hasOwn(views, page) ? page : "home";
+  const name = Object.hasOwn(views, page) ? page : "home";
   const isHome = name === "home";
-  const crumbs = { home: "업무 현황판", assistant: "AI 도우미", handover: "인수인계", contracts: "계약 현황", apps: "미니앱" };
-
-  // AI 도우미 화면은 페이지에서 내리지 않고 화면 밖으로만 치워 iframe을 유지한다.
-  document.body.classList.toggle("is-assistant", isAssistant);
-  main.classList.toggle("is-assistant", isAssistant);
-  pageView.hidden = isAssistant;
-  assistantView.classList.toggle("assistant-offscreen", !isAssistant);
-  if (isAssistant) {
-    homeTop.hidden = true;
-    appsSection.hidden = true;
-  } else {
-    homeTop.hidden = !isHome;
-    appsSection.hidden = !isHome;
-    if (!isHome) homeTop.replaceChildren();
-    views[name]();
-  }
+  homeTop.hidden = !isHome;
+  appsSection.hidden = !isHome;
+  if (!isHome) homeTop.replaceChildren();
+  views[name]();
   $$("[data-nav]").forEach((a) => {
     if (a.dataset.nav === name) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
-  const heading = isAssistant ? $("#assistantTitle") : $("h1", pageView);
-  document.title = `${heading.textContent} | 케이워터기술(주) 경영사무 인수인계 시연`;
-  $("#topCrumb").textContent = crumbs[name];
-  setNavOpen(false);
+  document.title = `${$("h1", main).textContent} | 케이워터기술(주) 경영사무 인수인계 시연`;
   if (first !== true) {
     window.scrollTo(0, 0);
-    heading.focus({ preventScroll: true });
+    $("h1", main).focus({ preventScroll: true });
   }
 }
 $("#skip").onclick = (e) => { e.preventDefault(); main.focus(); };
@@ -737,9 +694,10 @@ window.addEventListener("hashchange", route);
 /* ---------- 시작 ---------- */
 $("#boardLink").href = DATA.boardUrl;
 $("#createLink").href = DATA.quickChatUrl;
+$("#jouleSub").textContent = `공개 계약 ${DATA.contracts.length}건 · 인수인계 ${DATA.handovers.length}건 기반`;
 $("#fallbackNote").textContent = DATA.demo.label;
 renderPublicApps();
 resetDemo();
-setAiState("loading");
+setJouleState("loading");
 route(true);
 startEmbed();
