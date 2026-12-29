@@ -4,9 +4,7 @@
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const main = $("#main");
-const view = document.createElement("div"); // 메뉴마다 바뀌는 내용
-const P = DATA.people;
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const METHODS = ["수의계약", "일반경쟁", "제한경쟁"];
 
 const won = (n) => n.toLocaleString("ko-KR");
@@ -14,13 +12,6 @@ const eok = (n) => (n / 1e8).toLocaleString("ko-KR", { minimumFractionDigits: 1,
 const dot = (d) => d.replaceAll("-", ".");
 const sum = (list) => list.reduce((s, c) => s + c.amount, 0);
 const person = (p) => `${p.name} ${p.title}`;
-const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
-};
-
-// 재촬영할 수 있도록 어떤 상태도 저장하지 않는다. 새로고침하면 처음 상태로 돌아간다.
-const state = { checks: {}, forms: {} };
 
 let toastTimer;
 function toast(text) {
@@ -28,12 +19,11 @@ function toast(text) {
   el.textContent = text;
   el.classList.add("on");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove("on"), 2600);
+  toastTimer = setTimeout(() => el.classList.remove("on"), 4000);
 }
 
 /* ---------- 계산 ---------- */
-const isDone = (h, i) => state.checks[`${h.id}-${i}`] ?? h.checks[i].done;
-const doneCount = (h) => h.checks.filter((_, i) => isDone(h, i)).length;
+const doneCount = (h) => h.checks.filter((c) => c.done).length;
 const percent = (h) => Math.round((doneCount(h) / h.checks.length) * 100);
 const totalPercent = () => {
   const all = DATA.handovers.reduce((n, h) => n + h.checks.length, 0);
@@ -51,174 +41,96 @@ const soonContracts = () => DATA.contracts
   .filter((c) => contractStatus(c)[1] === "soon")
   .sort((a, b) => a.end.localeCompare(b.end));
 
-/* ---------- 화면 조각 ---------- */
-const progress = (p, label) => `<div class="progress"><span class="track" role="progressbar" aria-label="${esc(label)} 진행률" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p}%"></i></span><b>${p}%</b></div>`;
-const statusTag = ([text, cls]) => `<span class="status ${cls}">${text}</span>`;
-const head = (title, desc, action = "") => `<div class="page-head"><div><h1 tabindex="-1">${title}</h1><p>${desc}</p></div>${action}</div>`;
-const stats = (items) => `<dl class="stats">${items.map(([k, v, u]) => `<div><dt>${k}</dt><dd>${v}<small>${u}</small></dd></div>`).join("")}</dl>`;
+/* ---------- 숫자·링크·미니앱 카드 ---------- */
+// Quick 공개 앱은 X-Frame-Options: DENY, frame-ancestors 'none'이라 iframe 대신 새 탭으로 연다.
+const appCard = (name, desc, url, badge) => `<li><a class="card" href="${esc(url)}" target="_blank" rel="noopener">
+  <span class="badge">${esc(badge)}</span><h3>${esc(name)}</h3><p>${esc(desc)}</p><span class="sr">새 탭에서 열림</span></a></li>`;
 
-function handoverTable(withForm) {
-  return `<div class="table-wrap"><table class="stack">
-    <thead><tr><th>업무</th><th>인계자</th><th>인수자</th><th>완료 예정일</th><th>상태</th><th>진행률</th>${withForm ? "<th>인계인수서</th>" : ""}</tr></thead>
-    <tbody>${DATA.handovers.map((h) => `<tr>
-      <th scope="row">${esc(h.name)}</th>
-      <td data-label="인계자" class="nowrap">${esc(person(P.from))}</td>
-      <td data-label="인수자" class="nowrap">${esc(person(P.to))}</td>
-      <td data-label="완료 예정일" class="nowrap">${dot(h.due)}</td>
-      <td data-label="상태">${statusTag(handoverStatus(h))}</td>
-      <td data-label="진행률">${progress(percent(h), h.name)}</td>
-      ${withForm ? `<td data-label="인계인수서"><a class="nowrap" href="#/handover/form/${h.id}" aria-label="${esc(h.name)} 인계인수서 열기">${STEPS[formOf(h).step].short}</a></td>` : ""}
-    </tr>`).join("")}</tbody></table></div>`;
+$("#figures").innerHTML = [
+  `인수인계 <b>${DATA.handovers.length}건</b> · 진행률 <b>${totalPercent()}%</b>`,
+  `계약 <b>${DATA.contracts.length}건</b> · <b>${eok(sum(DATA.contracts))}억 원</b>`,
+  `60일 내 만료 <b>${soonContracts().length}건</b>`
+].map((x) => `<li>${x}</li>`).join("");
+$("#apps").innerHTML = DATA.miniApps.map((a) => appCard(a.name, a.desc, a.url, "승인됨 · 바로 열림")).join("");
+$("#createLink").href = DATA.quickChatUrl;
+$("#boardLink").href = DATA.boardUrl;
+
+/* ---------- 채팅 패널 상태 ---------- */
+const chat = $("#chat"), embedBox = $("#quickChatEmbed"), chipButtons = $$("#chips button");
+const CHAT_TITLES = {
+  live: "AI 도우미 · 실제 AWS Quick 연결됨 · 답변은 한국어",
+  failed: "AI 도우미 · 연결 실패 · 시연 화면"
+};
+function setChatMode(mode) {
+  chat.dataset.mode = mode;
+  $("#chatTitle").textContent = CHAT_TITLES[mode];
+  $("#skeleton").hidden = true;
+  embedBox.hidden = mode !== "live";
+  $("#demo").hidden = mode !== "failed";
+  chipButtons.forEach((b) => { b.disabled = false; });
 }
 
-function bars(title, valueOf, format) {
-  const rows = METHODS.map((m) => [m, valueOf(DATA.contracts.filter((c) => c.method === m))]);
-  const max = Math.max(...rows.map((r) => r[1]));
-  const total = rows.reduce((s, r) => s + r[1], 0);
-  return `<figure class="bars"><figcaption>${title}</figcaption>${rows.map(([m, v]) => {
-    const share = ((v / total) * 100).toFixed(1);
-    return `<div class="bar" title="${m} ${format(v)}, 전체의 ${share}%"><span>${m}</span><span class="plot" aria-hidden="true"><i style="width:${(v / max) * 100}%"></i></span><span class="value"><b>${format(v)}</b> <small>${share}%</small></span></div>`;
-  }).join("")}</figure>`;
+// 실제 채팅은 다른 출처의 iframe이라 입력칸에 직접 써넣을 수 없다. 질문을 복사해 붙여넣게 한다.
+async function copyQuestion(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("질문을 복사했습니다. 채팅 입력칸에 붙여 넣어 주세요.");
+  } catch {
+    toast(`채팅 입력칸에 ‘${text}’라고 입력해 주세요.`);
+  }
 }
-const contractBars = () => `<div class="split">${bars("계약 건수", (l) => l.length, (v) => `${v}건`)}${bars("계약 금액", sum, (v) => `${eok(v)}억 원`)}</div>`;
+$("#chips").onclick = (e) => {
+  if (!e.target.matches("button")) return;
+  const text = e.target.textContent;
+  if (chat.dataset.mode === "live") copyQuestion(text); else runDemo(text);
+};
 
-/* ---------- 첫 화면 시연(채팅으로 미니앱 추가) ---------- */
-// 영상 속도는 여기서 조절한다(밀리초). 각 값은 앞 단계가 나타난 뒤의 대기 시간이다.
-const PACE = { typing: 900, reply: 1200, card: 1000, settle: 1000 };
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-
-const appCard = (name, desc, url, id) => `<li class="demo-card${id ? " added" : ""}"${id ? ` data-id="${esc(id)}"` : ""}>
-  ${id ? `<span class="badge">새로 추가됨</span>` : ""}<h3>${esc(name)}</h3><p>${esc(desc)}</p>
-  ${url ? `<a class="btn${id ? " primary" : ""}" href="${esc(url)}" target="_blank" rel="noopener" aria-label="${esc(name)} 실제 미니앱 열기 (새 탭)">실제 미니앱 열기 ↗</a>` : `<button class="btn" type="button" disabled>준비 중</button>`}</li>`;
-
-// 한 번만 만들어 main에 계속 두고, 다른 메뉴에서는 숨기기만 한다. 새로고침하면 처음 상태가 된다.
-// DOM에서 떼었다 붙이면 임베드 iframe이 다시 로드되는데, 임베드 URL은 한 번만 쓸 수 있어 채팅이 끊긴다.
-const demo = document.createElement("section");
-demo.className = "demo";
-demo.setAttribute("aria-label", "미니앱 만들기 시연");
-demo.innerHTML = `<section class="demo-chat" aria-labelledby="demoChatTitle">
-    <header><div><h2 id="demoChatTitle">AI 도우미</h2><p class="demo-label">${esc(DATA.demo.label)}</p><p class="embed-status" role="status"></p></div>
-      <button class="btn small" id="uploadBtn" type="button">문서 올리기</button><input id="uploadInput" type="file" multiple hidden></header>
-    <div id="quickChatEmbed" hidden></div>
-    <div class="demo-log" role="log" aria-live="polite" tabindex="0" aria-label="대화 내용"></div>
-    <div class="demo-chips" role="group" aria-label="예시 요청">${DATA.demo.chips.map((c) => `<button type="button">${esc(c)}</button>`).join("")}</div>
-    <form class="demo-form"><label class="sr" for="demoInput">요청 입력</label>
-      <input id="demoInput" autocomplete="off" maxlength="100" placeholder="필요한 도움을 입력하세요">
-      <button class="btn primary" type="submit">전송</button></form>
-  </section>
-  <section class="demo-apps" aria-labelledby="demoAppsTitle">
-    <header><h2 id="demoAppsTitle">미니앱 목록 <span class="demo-count"></span></h2><button class="btn small" id="appsRefresh" type="button">목록 새로고침</button></header>
-    <ul></ul>
-  </section>`;
-const homeTop = document.createElement("div"); // 현황판 제목 줄
-// 올리기 진행 상태. 메뉴를 옮겨도 유지되고, 채팅 패널 높이를 줄이지 않도록 패널 밖에 둔다.
-const uploadBox = document.createElement("div");
-uploadBox.className = "upload no-print";
-uploadBox.setAttribute("aria-live", "polite");
-uploadBox.innerHTML = `<p class="upload-notice"></p><ul class="upload-list" aria-label="문서 올리기 상태"></ul>`;
-main.append(homeTop, uploadBox, demo, view);
-const demoLog = $(".demo-log", demo), demoList = $(".demo-apps ul", demo), demoInput = $("#demoInput", demo);
-let demoRun = 0; // 값이 바뀌면 진행 중이던 이전 시연은 멈춘다.
+/* ---------- 시연 채팅(실제 연결에 실패했을 때만 사용) ---------- */
+const demoLog = $("#demoLog"), demoInput = $("#demoInput");
 let demoBusy = false;
 
-function setDemoBusy(on) {
-  demoBusy = on;
-  $$(".demo-chips button, .demo-form button", demo).forEach((b) => b.setAttribute("aria-disabled", String(on)));
-}
 function demoSay(text, cls = "") {
   const el = document.createElement("div");
   el.className = `bubble ${cls}`;
   el.textContent = text;
   demoLog.append(el);
-  demoLog.scrollTo({ top: demoLog.scrollHeight, behavior: "smooth" });
+  demoLog.scrollTop = demoLog.scrollHeight;
   return el;
 }
-const countCards = () => { $(".demo-count", demo).textContent = `${demoList.children.length}개`; };
 
-function addDemoCard({ id, name, desc, url }) {
-  const before = new Map([...demoList.children].map((li) => [li, li.offsetTop]));
-  $(`[data-id="${CSS.escape(id)}"]`, demoList)?.remove();
-  demoList.insertAdjacentHTML("afterbegin", appCard(name, desc, url, id));
-  const card = demoList.firstElementChild;
-  countCards();
-  demoList.scrollTop = 0;
-  card.classList.add("entering");
-  setTimeout(() => card.classList.remove("entering"), 3200);
-  if (window.matchMedia("(prefers-reduced-motion: no-preference)").matches) {
-    // 기존 카드는 새 자리로 부드럽게 밀려난다.
-    before.forEach((top, li) => {
-      const shift = top - li.offsetTop;
-      if (li.isConnected && shift) li.animate([{ transform: `translateY(${shift}px)` }, { transform: "none" }], { duration: 800, easing: "ease-out" });
-    });
+function demoAnswer(text) {
+  const q = text.replace(/\s+/g, "");
+  if (/미결|남은|할일/.test(q)) return `주요 미결사항입니다.\n${DATA.handovers.map((h) => `· ${h.name}: ${h.form.pending}`).join("\n")}`;
+  if (/만료|임박/.test(q)) {
+    const list = soonContracts();
+    return `60일 안에 만료되는 계약은 ${list.length}건입니다.\n${list.map((c) => `· ${c.name}: ${dot(c.end)}`).join("\n")}`;
   }
-  if (!demo.hidden && window.matchMedia("(max-width: 900px)").matches) card.scrollIntoView({ block: "center", behavior: "smooth" });
+  if (/인수인계|진행/.test(q)) return `인수인계는 ${DATA.handovers.length}건, 전체 진행률은 ${totalPercent()}%입니다.\n${DATA.handovers.map((h) => `· ${h.name}: ${percent(h)}%`).join("\n")}`;
+  if (/계약/.test(q)) return `계약은 ${DATA.contracts.length}건, 합계 ${eok(sum(DATA.contracts))}억 원입니다.`;
+  return "시연 화면에서는 인수인계 현황, 계약, 미결사항만 안내해 드립니다.";
 }
 
 async function runDemo(text) {
   if (demoBusy) return;
-  const run = ++demoRun;
-  const wait = async (ms) => { await sleep(ms); return run === demoRun; };
-  const q = text.replace(/\s+/g, "");
-  const wantsApp = /만들|생성|미니앱/.test(q);
-  const recipe = wantsApp ? DATA.demo.recipes.find((r) => r.words.some((w) => q.includes(w))) : null;
-  const statusAnswer = !recipe && (() => {
-    if (/만료|임박/.test(q)) {
-      const list = soonContracts();
-      return `60일 안에 만료되는 계약은 ${list.length}건이에요. ${list.map((c) => `${c.name}(${dot(c.end)})`).join(", ")}`;
-    }
-    if (/인수인계|진행/.test(q)) return `인수인계는 ${DATA.handovers.length}건, 전체 진행률 ${totalPercent()}%예요. ${DATA.handovers.map((h) => `${h.name} ${percent(h)}%`).join(", ")}`;
-    if (/계약/.test(q)) return `계약은 ${DATA.contracts.length}건, 합계 ${eok(sum(DATA.contracts))}억 원이에요.`;
-    if (/현황|상황|알려/.test(q)) return `인수인계 ${DATA.handovers.length}건(진행률 ${totalPercent()}%), 계약 ${DATA.contracts.length}건·${eok(sum(DATA.contracts))}억 원이에요.`;
-    return null;
-  })();
-  const again = recipe && $(`[data-id="${recipe.id}"]`, demoList);
-
-  setDemoBusy(true);
+  demoBusy = true;
   demoSay(text, "me");
-  if (!await wait(PACE.typing)) return;
-  const typing = demoSay(recipe ? "만드는 중" : "확인하는 중", "typing");
-  // 현황 질문은 카드 추가 없이 답만 한다.
-  typing.insertAdjacentHTML("beforeend", `<span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span>`);
-  if (!await wait(PACE.reply)) return;
+  const typing = demoSay("확인하고 있습니다...");
+  await sleep(700);
   typing.remove();
-  demoSay(statusAnswer || (!recipe ? "현황을 묻거나, 계약 현황·문서 검색·회의록 요약·인수인계 미니앱을 만들어 달라고 해 보세요."
-    : again ? "이미 만든 미니앱이에요. 오른쪽 목록에서 다시 보여드릴게요."
-    : "미니앱을 만들었어요. 오른쪽 목록에 추가했어요."));
-  if (recipe) {
-    if (!await wait(PACE.card)) return;
-    addDemoCard({ ...recipe, url: recipe.app == null ? null : DATA.miniApps[recipe.app].url });
-    if (!await wait(PACE.settle)) return;
-  }
-  setDemoBusy(false);
+  demoSay(demoAnswer(text));
+  demoBusy = false;
 }
-
-function resetDemo() {
-  demoRun += 1;
-  setDemoBusy(false);
-  demoInput.value = "";
-  demoLog.replaceChildren();
-  demoSay(DATA.demo.greeting);
-  // 실제 채팅으로 추가된 카드도 함께 지운다. 폴링과 knownApps는 그대로 두므로 지운 카드가 다시 붙거나
-  // 중복되지 않고, 리셋 뒤에 새로 만든 미니앱만 추가된다(재촬영용).
-  // 처음에는 업무인계인수서만 보이고, 나머지는 채팅으로 만들면 추가된다.
-  demoList.innerHTML = DATA.miniApps.filter((a) => ["업무인계인수서","계약 현황 대시보드","문서 검색·일괄 수정"].some((n) => a.name.includes(n))).map((a) => appCard(a.short || a.name, a.desc, a.url)).join("") + appCard("인수인계 현황판", "업무 5건의 상태·담당자·진행률을 함께 수정합니다.", "https://us-east-1.quicksight.aws.amazon.com/sn/account/musa-gyeongyeong/apps/45c42d64-03a3-42fe-874b-74d7ce2d2d77/view");
-  demoList.scrollTop = 0;
-  countCards();
-}
-$(".demo-chips", demo).onclick = (e) => { if (e.target.matches("button")) runDemo(e.target.textContent); };
-$(".demo-form", demo).onsubmit = (e) => {
+$("#demoForm").onsubmit = (e) => {
   e.preventDefault();
   const text = demoInput.value.trim();
   if (!text || demoBusy) return;
   demoInput.value = "";
   runDemo(text);
 };
-resetDemo();
 
 /* ---------- 실제 Quick 채팅 임베드 ---------- */
 const EMBED_TIMEOUT = 30000; // 함수 호출, SDK 로드, 임베드 생성을 합친 제한 시간(밀리초)
-const embedBox = $("#quickChatEmbed", demo);
-const setEmbedStatus = (text) => { $(".embed-status", demo).textContent = text; };
+const FRAME_WAIT = 15000; // 임베드 생성 뒤 프레임이 뜰 때까지 스켈레톤을 유지하는 최대 시간(밀리초)
 
 async function connectEmbed(apiUrl, signal) {
   const res = await fetch(apiUrl, { signal });
@@ -237,6 +149,8 @@ async function connectEmbed(apiUrl, signal) {
 const APPS_POLL = 600000; // 앞 요청이 끝난 뒤 다음 요청까지의 간격(밀리초)
 const APPS_TIMEOUT = 60000; // 응답이 없는 요청 하나 때문에 폴링이 멈추지 않도록 끊는 시간(밀리초)
 const appUrl = (id) => `https://quick.aws.com/sn/accounts/722936253985/apps/${encodeURIComponent(id)}/public/app`;
+// 이미 카드나 아래쪽 링크로 보여 주는 앱은 목록 API가 돌려줘도 다시 추가하지 않는다.
+const shownApps = new Set([...DATA.miniApps.map((a) => a.url), DATA.boardUrl].map((url) => url.match(/\/apps\/([^/]+)/)?.[1]));
 let knownApps = null; // 기준선과 이미 추가한 AppId. null이면 아직 기준선을 잡지 못한 상태다.
 
 async function fetchApps(apiUrl) {
@@ -257,12 +171,14 @@ async function checkApps(apiUrl, showAll = false) {
     apps.forEach((a) => knownApps.add(a.id));
     return;
   }
-  // 맨 앞에 하나씩 넣으므로 오래된 것부터 추가해야 최신 앱이 맨 위에 온다.
+  // 맨 앞에 하나씩 넣으므로 오래된 것부터 추가해야 최신 앱이 맨 앞에 온다.
   const time = (a) => new Date(a.created).getTime() || 0;
   apps.sort((a, b) => time(a) - time(b)).forEach(({ id, name }) => {
     if (knownApps.has(id)) return;
     knownApps.add(id);
-    addDemoCard({ id, name: name || "이름 없는 미니앱", desc: "채팅에서 만든 미니앱", url: appUrl(id) });
+    if (shownApps.has(id)) return;
+    // 승인 여부를 알 수 없으므로 ‘승인됨’ 배지를 붙이지 않는다.
+    $("#newApps").insertAdjacentHTML("afterbegin", appCard(name || "이름 없는 미니앱", "채팅에서 만든 미니앱입니다.", appUrl(id), "새로 추가됨"));
   });
 }
 
@@ -278,65 +194,72 @@ async function pollApps(apiUrl) {
   }
 }
 
-let embedStarted = false;
-async function startEmbed() {
-  if (embedStarted) return;
-  embedStarted = true;
-  const apiUrl = window.EMBED_CONFIG?.EMBED_API_URL?.trim();
-  if (!apiUrl) return setEmbedStatus("시연 채팅 (실제 임베드 미연결)");
+function enableRefresh(apiUrl) {
+  const refreshBtn = $("#appsRefresh");
+  refreshBtn.disabled = false;
+  refreshBtn.onclick = async () => {
+    refreshBtn.disabled = true;
+    refreshBtn.textContent = "확인 중…";
+    try {
+      await checkApps(apiUrl, true);
+      refreshBtn.textContent = "목록 새로고침";
+    } catch (err) {
+      refreshBtn.textContent = "다시 시도";
+      console.warn("미니앱 목록을 새로고침하지 못했습니다.", err);
+    }
+    refreshBtn.disabled = false;
+  };
+}
 
-  setEmbedStatus("채팅 연결 중…");
+async function startEmbed() {
+  const apiUrl = window.EMBED_CONFIG?.EMBED_API_URL?.trim();
   const abort = new AbortController();
+  // load 이벤트는 버블링되지 않으므로 캡처 단계에서 받는다. SDK가 iframe을 만들기 전에 등록해야 한다.
+  const frameLoaded = new Promise((done) => embedBox.addEventListener("load", done, { capture: true, once: true }));
   let timer;
   try {
+    if (!apiUrl) throw new Error("EMBED_API_URL이 비어 있음");
     await Promise.race([
       connectEmbed(apiUrl, abort.signal),
       new Promise((_, fail) => { timer = setTimeout(() => fail(new Error("시간 초과")), EMBED_TIMEOUT); })
     ]);
-    embedBox.hidden = false;
-    [".demo-label", ".demo-log", ".demo-chips", ".demo-form"].forEach((sel) => { $(sel, demo).hidden = true; });
-    demo.classList.add("embedded");
-    setEmbedStatus("채팅 연결됨");
-    pollApps(apiUrl);
-    const refreshBtn = $("#appsRefresh", demo);
-    if (refreshBtn) refreshBtn.onclick = async () => {
-      refreshBtn.disabled = true; refreshBtn.textContent = "확인 중…";
-      try { await checkApps(apiUrl, true); refreshBtn.textContent = "목록 새로고침"; }
-      catch (e) { refreshBtn.textContent = "다시 시도"; console.warn(e); }
-      refreshBtn.disabled = false;
-    };
   } catch (err) {
     abort.abort();
     embedBox.replaceChildren();
-    setEmbedStatus("시연 채팅 (실제 임베드 미연결: " + (err && err.message ? err.message : err) + ")");
+    setChatMode("failed");
+    demoSay("실제 채팅에 연결하지 못해 시연 화면으로 안내해 드립니다.");
     console.warn("Quick 채팅 임베드에 실패해 시연 채팅을 사용합니다.", err);
+    return;
   } finally {
     clearTimeout(timer);
   }
+  pollApps(apiUrl);
+  enableRefresh(apiUrl);
+  await Promise.race([frameLoaded, sleep(FRAME_WAIT)]);
+  setChatMode("live");
 }
 
 /* ---------- 문서 올리기 ---------- */
 const UPLOAD_URL_TIMEOUT = 30000; // 업로드 주소 발급 제한 시간(밀리초). 파일 전송은 크기에 따라 오래 걸리므로 제한하지 않는다.
 const PDF_TIMEOUT = 75000; // PDF 변환 제한 시간(밀리초). Lambda 제한 시간 60초보다 길어야 한다.
 const PDF_MAX_BYTES = 4400000; // Lambda 요청 한도 6MB에서 base64로 늘어나는 크기를 뺀 값
-const UPLOAD_DONE = "올렸어요. 동기화 중이에요. 보통 1~2분 뒤 채팅에서 물어볼 수 있어요.";
-const UPLOAD_STATES = { wait: "대기", sending: "올리는 중", syncing: "동기화 중", done: "완료", failed: "실패" };
-const uploadInput = $("#uploadInput", demo), uploadList = $(".upload-list", uploadBox);
+const SYNC_WAIT = 90000; // 올린 문서가 채팅에 반영될 때까지 기다리는 시간(밀리초)
+const uploadInput = $("#uploadInput");
 const uploadApiUrl = () => window.EMBED_CONFIG?.EMBED_API_URL?.trim();
-const setUploadNotice = (text) => { $(".upload-notice", uploadBox).textContent = text; };
 let uploadQueue = Promise.resolve(); // 파일은 고른 순서대로 하나씩 올린다.
+let batch = null; // 진행 중인 묶음 { total, ok, failed, error, textOnly }. 올리는 중에 더 고르면 같은 묶음에 더한다.
+let syncTimer;
 
-function setUploadState(row, fileName, status, detail = "") {
-  row.dataset.state = status;
-  row.innerHTML = `<span class="upload-name">${esc(fileName)}</span><b>${UPLOAD_STATES[status]}</b>${detail ? `<span class="upload-detail">${esc(detail)}</span>` : ""}`;
+function setUploadStatus(text, status = "") {
+  $("#uploadStatus").textContent = text;
+  $("#uploadStatus").dataset.state = status;
 }
 
 function uploadError(err) {
   if (err?.name === "TimeoutError") return "시간 초과";
-  if (err instanceof TypeError) return "서버에 연결하지 못함(네트워크 또는 CORS 오류)";
+  if (err instanceof TypeError) return "서버에 연결하지 못함";
   return err?.message || String(err);
 }
-
 
 async function convertHwp(file) {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -346,7 +269,7 @@ async function convertHwp(file) {
   } else if (/\.hwpx$/i.test(file.name)) {
     text = await extractHwpxText(bytes);
   } else return file;
-  if (!text.trim()) throw new Error("한글 파일에서 글자를 찾지 못했어요");
+  if (!text.trim()) throw new Error("한글 파일에서 글자를 찾지 못함");
   const name = file.name.replace(/\.hwpx?$/i, "") + ".md";
   return new File(["# " + file.name + "\n\n" + text], name, { type: "text/markdown" });
 }
@@ -382,17 +305,17 @@ async function uploadAsPdf(pdfUrl, file) {
   if (!body?.key) throw new Error("PDF 변환 응답에 key가 없음");
 }
 
-// PDF 변환에 실패해 글자만 올렸으면 그 사유를, 아니면 빈 문자열을 돌려준다.
+// PDF 변환에 실패해 글자만 올렸으면 true를 돌려준다. 사유는 콘솔에 남긴다.
 async function uploadFile(apiUrl, file) {
   const pdfUrl = window.EMBED_CONFIG?.PDF_API_URL?.trim();
-  let fallback = "";
+  let textOnly = false;
   if (pdfUrl && /\.hwpx?$/i.test(file.name)) {
     try {
       await uploadAsPdf(pdfUrl, file);
-      return "";
+      return false;
     } catch (err) {
       console.warn("PDF로 바꾸지 못해 마크다운으로 올립니다.", file.name, err);
-      fallback = `PDF 대신 글자만 올렸어요(${uploadError(err)}). `;
+      textOnly = true;
     }
   }
   file = await convertHwp(file);
@@ -406,37 +329,43 @@ async function uploadFile(apiUrl, file) {
   if (!body?.uploadUrl) throw new Error("응답에 uploadUrl이 없음");
   const put = await fetch(body.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file });
   if (!put.ok) throw new Error(`파일 전송 응답 ${put.status}`);
-  return fallback;
+  return textOnly;
+}
+
+// 파일명을 나열하지 않고 묶음 전체의 진행 상황만 한 줄로 보여 준다.
+function showUploadStatus() {
+  const { total, ok, failed, error, textOnly } = batch;
+  if (ok + failed < total) return setUploadStatus(`문서 올리는 중 (${ok + failed + 1}/${total})`, "sending");
+  batch = null;
+  if (failed) return setUploadStatus(`${ok ? `${ok}건은 올렸고, ` : ""}${failed}건은 올리지 못했습니다. (${error})`, "failed");
+  if (chat.dataset.mode === "failed") return setUploadStatus("문서를 올렸습니다. 채팅이 연결되면 물어보실 수 있습니다.");
+  setUploadStatus(`${textOnly ? "문서의 글자만 올렸습니다." : "문서를 올렸습니다."} 1~2분 뒤 물어보실 수 있습니다.`);
+  syncTimer = setTimeout(() => setUploadStatus("이제 올린 문서에 대해 물어보실 수 있습니다."), SYNC_WAIT);
 }
 
 function queueUploads(apiUrl, files) {
+  if (!files.length) return;
+  clearTimeout(syncTimer);
+  batch ??= { total: 0, ok: 0, failed: 0, error: "", textOnly: false };
+  batch.total += files.length;
+  showUploadStatus();
   files.forEach((file) => {
-    const row = document.createElement("li");
-    setUploadState(row, file.name, "wait");
-    uploadList.append(row);
     uploadQueue = uploadQueue.then(async () => {
-      setUploadState(row, file.name, "sending");
       try {
-        const note = await uploadFile(apiUrl, file);
-        setUploadState(row, file.name, "syncing", note + UPLOAD_DONE);
-        setTimeout(() => setUploadState(row, file.name, "done", note + "채팅에서 물어보세요."), 90000);
+        if (await uploadFile(apiUrl, file)) batch.textOnly = true;
+        batch.ok += 1;
       } catch (err) {
-        setUploadState(row, file.name, "failed", uploadError(err));
+        batch.failed += 1;
+        batch.error = uploadError(err);
         console.warn("문서를 올리지 못했습니다.", file.name, err);
       }
+      showUploadStatus();
     });
   });
 }
 
-// 끝난 항목만 지운다. 대기 중이거나 올리는 중인 파일은 계속 보여 준다.
-function clearUploads() {
-  setUploadNotice("");
-  $$("[data-state=done], [data-state=failed]", uploadList).forEach((row) => row.remove());
-}
-
-$("#uploadBtn", demo).onclick = () => {
-  if (!uploadApiUrl()) return setUploadNotice("문서 올리기가 아직 연결되지 않았어요(미연결). config.js에 EMBED_API_URL을 설정해 주세요.");
-  setUploadNotice("");
+$("#uploadBtn").onclick = () => {
+  if (!uploadApiUrl()) return setUploadStatus("문서 올리기가 아직 연결되지 않았습니다.", "failed");
   uploadInput.click();
 };
 uploadInput.onchange = () => {
@@ -445,132 +374,36 @@ uploadInput.onchange = () => {
   queueUploads(uploadApiUrl(), files);
 };
 
-/* ---------- 현황판 ---------- */
-function viewHome() {
-  const soon = soonContracts();
-  homeTop.innerHTML = `<div class="demo-bar"><h1 tabindex="-1">업무 현황판</h1>
-      <p class="demo-figures"><span>인수인계 <b>${DATA.handovers.length}건</b></span><span>계약 <b>${DATA.contracts.length}건 · ${eok(sum(DATA.contracts))}억 원</b></span></p>
-      <div class="actions"><a class="btn small" href="${esc(DATA.quickChatUrl)}" target="_blank" rel="noopener">미니앱 생성하러 가기 ↗</a><button class="btn small" id="demoReset" type="button">처음으로</button></div></div>`;
-  view.innerHTML = `<section class="section"><div class="section-head"><h2>전체 현황</h2><span class="muted">${dot(DATA.baseDate)} 기준</span></div>${stats([
-      ["인수인계 업무", DATA.handovers.length, "건"],
-      ["전체 진행률", totalPercent(), "%"],
-      ["공개 계약", DATA.contracts.length, "건"],
-      ["계약 합계", eok(sum(DATA.contracts)), "억 원"]
-    ])}</section>
-    <section class="section"><div class="section-head"><h2>인수인계 현황</h2><a href="#/handover">인수인계로 이동</a></div>${handoverTable(false)}</section>
-    <section class="section"><div class="section-head"><h2>계약 현황 요약</h2><a href="#/contracts">계약 전체 보기</a></div>${contractBars()}</section>
-    <section class="section"><div class="section-head"><h2>60일 안에 만료되는 계약</h2><span class="muted">${soon.length}건</span></div>
-      ${soon.length ? `<div class="table-wrap"><table class="stack"><thead><tr><th>계약명</th><th>계약 방법</th><th>만료일</th></tr></thead><tbody>${soon.map((c) => `<tr><th scope="row">${esc(c.name)}</th><td data-label="계약 방법">${c.method}</td><td data-label="만료일">${dot(c.end)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="empty">해당 계약이 없습니다.</p>`}
-    </section>`;
-  demoLog.scrollTop = demoLog.scrollHeight;
-  $("#demoReset").onclick = () => { resetDemo(); clearUploads(); window.scrollTo({ top: 0, behavior: "smooth" }); };
-  startEmbed();
-}
+/* ---------- 근거 자료 ---------- */
+const statusTag = ([text, cls]) => `<span class="status ${cls}">${text}</span>`;
 
-/* ---------- 인수인계 ---------- */
-const STEPS = [
-  { short: "작성 중", note: "내용을 확인하고 수정한 뒤 상신하세요. 수정한 내용은 새로고침하면 처음 상태로 돌아갑니다.", action: "결재 상신" },
-  { short: "인수자 확인 대기", note: "상신했습니다. 시연에서는 아래 버튼으로 인수자 확인을 대신 처리합니다.", action: "인수자 확인 처리" },
-  { short: "입회자 확인 대기", note: "인수자가 확인했습니다. 시연에서는 아래 버튼으로 입회자 확인을 대신 처리합니다.", action: "입회자 확인 처리" },
-  { short: "결재 완료", note: "모든 결재가 끝났습니다. 인쇄하거나 PDF로 저장할 수 있습니다." }
-];
-const formOf = (h) => state.forms[h.id] || { step: 0, stamps: [], fields: {} };
-
-function viewHandover() {
-  const forms = DATA.handovers.map((h) => formOf(h).step);
-  view.innerHTML = head("인수인계", "업무별 진행률을 확인하고 업무인계인수서를 작성해 결재를 올립니다.",
-    `<div class="actions"><a class="btn" href="#/handover/checklist">체크리스트</a><a class="btn primary" href="#/handover/form">인계인수서 작성</a></div>`)
-    + stats([
-      ["전체 진행률", totalPercent(), "%"],
-      ["인수인계 완료", DATA.handovers.filter((h) => percent(h) === 100).length, "건"],
-      ["결재 진행", forms.filter((s) => s === 1 || s === 2).length, "건"],
-      ["결재 완료", forms.filter((s) => s === 3).length, "건"]
-    ])
-    + `<section class="section"><div class="section-head"><h2>업무별 현황</h2></div>${handoverTable(true)}</section>`;
-}
-
-function viewForm(id) {
-  const h = DATA.handovers.find((x) => x.id === Number(id)) || DATA.handovers[0];
-  const f = formOf(h);
-  const step = STEPS[f.step];
-  const left = h.checks.length - doneCount(h);
-  const text = (k) => f.fields[k] ?? h.form[k];
-  const row = (label, k) => `<tr><th scope="row">${label}</th><td><div class="edit" data-field="${k}" ${f.step === 0 ? `contenteditable="true" role="textbox" aria-multiline="true" aria-label="${label}"` : ""}>${esc(text(k))}</div></td></tr>`;
-  const signers = [P.from, P.to, P.witness];
-
-  view.innerHTML = `<div class="no-print"><a class="back" href="#/handover">인수인계 목록</a>${head("업무인계인수서", "별지 제12호서식 형식의 시연용 문서입니다.")}
-    <div class="form-bar"><label class="field">인계할 업무<select id="formItem">${DATA.handovers.map((x) => `<option value="${x.id}" ${x === h ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
-      <div class="actions"><button class="btn" id="reset" type="button">${f.step ? "회수 후 다시 작성" : "예시 내용으로 되돌리기"}</button><button class="btn" id="print" type="button">인쇄·PDF 저장</button>${step.action ? `<button class="btn primary" id="advance" type="button">${step.action}</button>` : ""}</div></div>
-    <p class="approval-note"><strong>${step.short}</strong><br>${step.note}${f.step === 0 && left ? ` 아직 끝나지 않은 확인사항이 ${left}건 있습니다. <a href="#/handover/checklist">체크리스트 확인</a>` : ""}</p></div>
-
-  <article class="sheet" aria-label="업무인계인수서">
-    <p class="form-no">[별지 제12호서식] 시연용 예시 문서</p>
-    <div class="sheet-top"><h2>업무인계·인수서</h2>
-      <table class="stamps" aria-label="결재"><thead><tr>${signers.map((s) => `<th scope="col">${s.role}</th>`).join("")}</tr></thead><tbody><tr>${signers.map((s, i) => `<td>${f.stamps[i] ? `<b>${esc(s.name)}</b>${i ? "확인" : "상신"}<br>${esc(f.stamps[i])}` : `<span class="muted">대기</span>`}</td>`).join("")}</tr></tbody></table></div>
-    <table><tbody>
-      <tr><th scope="row">부서</th><td>${esc(P.dept)}</td></tr>
-      <tr><th scope="row">인계 업무</th><td>${esc(h.name)}</td></tr>
-      <tr><th scope="row">완료 예정일</th><td>${dot(h.due)}</td></tr>
-    </tbody></table>
-    <h3>1. 업무 현황</h3><table><tbody>${row("가. 담당 업무", "duty")}${row("나. 주요 업무 계획 및 진행 사항", "plan")}${row("다. 현안 사항 및 문제점", "issue")}${row("라. 주요 미결 사항", "pending")}</tbody></table>
-    <h3>2. 관련 문서 및 인계 물품</h3><table><tbody>${row("관련 문서 현황", "docs")}${row("주요 물품 및 예산", "assets")}</tbody></table>
-    <h3>3. 그 밖의 참고 사항</h3><table><tbody>${row("참고 사항", "etc")}</tbody></table>
-    <div class="sign"><p>위와 같이 업무를 인계·인수합니다.</p><p>${esc(f.stamps[2] || f.stamps[0] || today())}</p>
-      <ul>${signers.map((s) => `<li><span>${s.role}</span> ${esc(person(s))} (서명 또는 인)</li>`).join("")}</ul></div>
-  </article>`;
-
-  const store = (next) => { state.forms[h.id] = next; };
-  $("#formItem").onchange = (e) => { location.hash = `#/handover/form/${e.target.value}`; };
-  $("#print").onclick = () => window.print();
-  $("#reset").onclick = () => {
-    if (f.step === 0 && !confirm("이 업무에서 수정한 내용을 지우고 예시 내용으로 되돌릴까요?")) return;
-    store({ step: 0, stamps: [], fields: f.step ? f.fields : {} });
-    viewForm(h.id);
-    toast(f.step ? "문서를 회수했습니다." : "예시 내용으로 되돌렸습니다.");
-  };
-  if (step.action) $("#advance").onclick = () => {
-    store({ step: f.step + 1, stamps: [...f.stamps, today()], fields: f.fields });
-    viewForm(h.id);
-    ($("#advance") || $("#print")).focus();
-    toast(["결재를 상신했습니다.", "인수자 확인을 처리했습니다.", "결재가 완료되었습니다."][f.step]);
-  };
-  $$(".edit[contenteditable]").forEach((el) => {
-    el.addEventListener("input", () => {
-      f.fields[el.dataset.field] = el.innerText.replace(/\n$/, "");
-      store(f);
-    });
-    // 서식 없는 글자만 붙여넣는다.
-    el.addEventListener("paste", (e) => {
-      e.preventDefault();
-      document.execCommand("insertText", false, e.clipboardData.getData("text/plain"));
-    });
-  });
-}
-
-/* ---------- 계약 현황 ---------- */
-function viewContracts() {
-  const active = DATA.contracts.filter((c) => contractStatus(c)[1] !== "closed").length;
-  view.innerHTML = head("계약 현황", `공개 계약 ${DATA.contracts.length}건의 시연용 목록입니다. ${dot(DATA.baseDate)} 기준입니다.`)
-    + stats([
-      ["공개 계약", DATA.contracts.length, "건"],
-      ["계약 합계", eok(sum(DATA.contracts)), "억 원"],
-      ["이행 중인 계약", active, "건"],
-      ["60일 안에 만료", soonContracts().length, "건"]
-    ])
-    + `<section class="section"><div class="section-head"><h2>계약 방법별 현황</h2></div>${contractBars()}</section>
-    <section class="section"><div class="section-head"><h2>계약 목록</h2></div>
-      <div class="filters"><label class="field">계약 방법<select id="method"><option value="">전체</option>${METHODS.map((m) => `<option>${m}</option>`).join("")}</select></label>
-      <label class="field grow">계약명·업체 검색<input id="query" type="search" placeholder="예: 임차"></label><button class="btn" id="csv" type="button">CSV 내려받기</button></div>
-      <div class="table-wrap"><table class="stack"><thead><tr><th>계약명</th><th>계약 방법</th><th>계약 업체</th><th class="num">금액(원)</th><th>계약 기간</th><th>상태</th></tr></thead><tbody id="rows"></tbody><tfoot id="foot" aria-live="polite"></tfoot></table></div></section>`;
+function renderEvidence() {
+  const P = DATA.people;
+  $("#evidence").innerHTML = `<p class="muted">${dot(DATA.baseDate)} 기준입니다. 담당자와 업체명은 예시 표기입니다.</p>
+    <h3>인수인계 ${DATA.handovers.length}건</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>업무</th><th>인계자</th><th>인수자</th><th>완료 예정일</th><th>상태</th><th class="num">진행률</th><th>미결사항</th></tr></thead>
+      <tbody>${DATA.handovers.map((h) => `<tr><th scope="row">${esc(h.name)}</th><td class="nowrap">${esc(person(P.from))}</td><td class="nowrap">${esc(person(P.to))}</td><td class="nowrap">${dot(h.due)}</td><td>${statusTag(handoverStatus(h))}</td><td class="num">${percent(h)}%</td><td>${esc(h.form.pending)}</td></tr>`).join("")}</tbody>
+    </table></div>
+    <h3>계약 ${DATA.contracts.length}건</h3>
+    <div class="filters">
+      <select id="method" aria-label="계약 방법"><option value="">계약 방법 전체</option>${METHODS.map((m) => `<option>${m}</option>`).join("")}</select>
+      <input id="query" type="search" aria-label="계약명·업체 검색" placeholder="계약명·업체 검색">
+      <button class="btn" id="csv" type="button">CSV 내려받기</button>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>계약명</th><th>계약 방법</th><th>계약 업체</th><th class="num">금액(원)</th><th>계약 기간</th><th>상태</th></tr></thead>
+      <tbody id="rows"></tbody><tfoot id="foot" aria-live="polite"></tfoot>
+    </table></div>`;
 
   let list;
   const draw = () => {
     const m = $("#method").value;
     const q = $("#query").value.trim().toLowerCase();
     list = DATA.contracts.filter((c) => (!m || c.method === m) && `${c.name} ${c.vendor}`.toLowerCase().includes(q));
-    $("#rows").innerHTML = list.map((c) => `<tr><th scope="row">${esc(c.name)}</th><td data-label="계약 방법" class="nowrap">${c.method}</td><td data-label="계약 업체" class="nowrap">${esc(c.vendor)}</td><td data-label="금액(원)" class="num">${won(c.amount)}</td><td data-label="계약 기간" class="nowrap">${dot(c.start)} ~ ${dot(c.end)}</td><td data-label="상태">${statusTag(contractStatus(c))}</td></tr>`).join("")
-      || `<tr><td colspan="6" class="empty">조건에 맞는 계약이 없습니다.</td></tr>`;
-    $("#foot").innerHTML = `<tr><th scope="row" colspan="3">합계 ${list.length}건</th><td class="num" data-label="금액(원)">${won(sum(list))}</td><td colspan="2"></td></tr>`;
+    $("#rows").innerHTML = list.map((c) => `<tr><th scope="row">${esc(c.name)}</th><td class="nowrap">${c.method}</td><td class="nowrap">${esc(c.vendor)}</td><td class="num">${won(c.amount)}</td><td class="nowrap">${dot(c.start)} ~ ${dot(c.end)}</td><td>${statusTag(contractStatus(c))}</td></tr>`).join("")
+      || `<tr><td colspan="6" class="muted">조건에 맞는 계약이 없습니다.</td></tr>`;
+    $("#foot").innerHTML = `<tr><th scope="row" colspan="3">합계 ${list.length}건</th><td class="num">${won(sum(list))}</td><td colspan="2"></td></tr>`;
     $("#csv").disabled = !list.length;
   };
   $("#method").onchange = draw;
@@ -589,152 +422,5 @@ function viewContracts() {
   draw();
 }
 
-/* ---------- 미니앱(실제 AWS Quick 앱) ---------- */
-// Quick 공개 앱은 X-Frame-Options: DENY, frame-ancestors 'none'이라 iframe 대신 새 탭으로 연다.
-function viewApps() {
-  view.innerHTML = head("미니앱", `실제 AWS Quick 미니앱 ${DATA.miniApps.length}종을 엽니다.`)
-    + `<p class="approval-note">AWS Quick 보안 정책으로 페이지 안 임베드는 차단되어 새 탭에서 실제 미니앱이 열립니다.</p>
-    <ul class="apps">${DATA.miniApps.map((a) => `<li><h2>${esc(a.name)}</h2><p>${esc(a.desc)}</p>
-      <dl>${a.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
-      <a class="btn primary" href="${esc(a.url)}" target="_blank" rel="noopener" aria-label="${esc(a.name)} 실제 미니앱 열기 ↗ (새 탭)">실제 미니앱 열기 ↗</a></li>`).join("")}</ul>
-    <p class="muted apps-note">카드의 수치는 각 미니앱 기준의 요약이며 자동으로 갱신되지 않습니다. 이 사이트의 예시 데이터로 계산한 진행률·건수와 다를 수 있습니다.</p>
-    <section class="section space-link"><div><h2>미니앱 만들기</h2><p class="muted">미니앱 생성은 Quick 화면에서 합니다. 만들면 이 목록에 자동으로 추가됩니다.</p></div>
-      <a class="btn" href="${esc(DATA.quickSpaceUrl)}" target="_blank" rel="noopener" aria-label="미니앱 생성하러 가기 ↗ (새 탭)">미니앱 생성하러 가기 ↗</a></section>`;
-}
-
-/* ---------- 체크리스트(이 사이트의 진행률 계산용) ---------- */
-function viewChecklist() {
-  view.innerHTML = `<a class="back" href="#/handover">인수인계 목록</a>`
-    + head("인수인계 체크리스트", "표시한 내용은 진행률에 반영되며, 새로고침하면 처음 상태로 돌아갑니다.", `<button class="btn" id="resetChecks" type="button">처음 상태로 되돌리기</button>`)
-    + DATA.handovers.map((h) => `<fieldset class="checks" data-id="${h.id}"><legend><span class="legend-row"><strong>${esc(h.name)}</strong><span class="slot">${progress(percent(h), h.name)}</span></span></legend>
-      ${h.checks.map((c, i) => `<label><input type="checkbox" data-i="${i}" ${isDone(h, i) ? "checked" : ""}><span>${esc(c.text)}</span></label>`).join("")}</fieldset>`).join("");
-  $$(".checks").forEach((box) => {
-    const h = DATA.handovers.find((x) => x.id === Number(box.dataset.id));
-    box.onchange = (e) => {
-      state.checks[`${h.id}-${e.target.dataset.i}`] = e.target.checked;
-      $(".slot", box).innerHTML = progress(percent(h), h.name);
-    };
-  });
-  $("#resetChecks").onclick = () => {
-    if (!confirm("체크리스트를 처음 상태로 되돌릴까요?")) return;
-    state.checks = {};
-    viewChecklist();
-    toast("체크리스트를 되돌렸습니다.");
-  };
-}
-
-/* ---------- 화면 전환 ---------- */
-function route(first) {
-  const [page = "home", sub, id] = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
-  const views = {
-    home: viewHome,
-    handover: sub === "form" ? () => viewForm(id) : sub === "checklist" ? viewChecklist : viewHandover,
-    contracts: viewContracts,
-    apps: viewApps
-  };
-  const name = Object.hasOwn(views, page) ? page : "home";
-  demo.hidden = uploadBox.hidden = name !== "home";
-  if (demo.hidden) homeTop.replaceChildren();
-  views[name]();
-  // 첫 화면에는 고정 채팅 패널이 있으므로 팝업 도우미는 다른 메뉴에서만 보인다.
-  if (name === "home") chat.hidden = true;
-  openBtn.hidden = name === "home" || !chat.hidden;
-  openBtn.setAttribute("aria-expanded", String(!chat.hidden));
-  document.body.classList.toggle("is-home", name === "home");
-  $$("[data-nav]").forEach((a) => {
-    if (a.dataset.nav === name) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
-  });
-  document.title = `${$("h1", main).textContent} | 케이워터기술(주) 경영사무 인수인계 시연`;
-  if (first !== true) {
-    window.scrollTo(0, 0);
-    $("h1", main).focus({ preventScroll: true });
-  }
-}
-$("#skip").onclick = (e) => { e.preventDefault(); main.focus(); };
-window.addEventListener("hashchange", route);
-
-/* ---------- 업무 AI 도우미(로컬 규칙 기반) ---------- */
-const CHIPS = ["인수인계 진행 상황", "만료 임박 계약", "계약 합계", "남은 할 일", "인계인수서 작성 방법"];
-const bullet = (items) => `<ul>${items.map((x) => `<li>${x}</li>`).join("")}</ul>`;
-const link = (url, text) => `<a href="${url}">${text}</a>`;
-
-function methodAnswer(m) {
-  const list = DATA.contracts.filter((c) => c.method === m);
-  return `${m}은 ${list.length}건, ${eok(sum(list))}억 원입니다. ${link("#/contracts", "계약 목록 보기")}`;
-}
-
-function answer(question) {
-  const q = question.toLowerCase().replace(/\s+/g, "");
-  const has = (...words) => words.some((w) => q.includes(w));
-
-  const contract = DATA.contracts.find((c) => q.includes(c.name.toLowerCase().replace(/\s+/g, "")));
-  if (contract) return `<strong>${esc(contract.name)}</strong>${bullet([`${contract.method}, ${esc(contract.vendor)}`, `${won(contract.amount)}원`, `${dot(contract.start)} ~ ${dot(contract.end)}`, contractStatus(contract)[0]])}`;
-
-  if (has("만료", "임박", "갱신")) {
-    const list = soonContracts();
-    return `60일 안에 만료되는 계약은 ${list.length}건입니다.${bullet(list.map((c) => `${esc(c.name)}: ${dot(c.end)}`))}${link("#/contracts", "계약 현황 보기")}`;
-  }
-  const method = METHODS.find((m) => q.includes(m.slice(0, 2)));
-  if (method) return methodAnswer(method);
-
-  if (has("인계인수서", "인수인계서", "인계서", "인수서", "서식", "별지", "결재", "상신")) {
-    return `업무를 고르면 예시 내용이 채워집니다.${bullet(["내용을 확인하고 수정합니다.", "‘결재 상신’을 누릅니다.", "인수자와 입회자 확인을 차례로 처리합니다.", "인쇄하거나 PDF로 저장합니다."])}${link("#/handover/form", "인계인수서 열기")}`;
-  }
-  if (has("남은", "할일", "미완료", "미결", "체크")) {
-    const rest = DATA.handovers.flatMap((h) => h.checks.filter((_, i) => !isDone(h, i)).map((c) => `${esc(h.name)}: ${esc(c.text)}`));
-    return rest.length ? `남은 확인사항은 ${rest.length}건입니다.${bullet(rest.slice(0, 5))}${rest.length > 5 ? `이 밖에 ${rest.length - 5}건이 더 있습니다. ` : ""}${link("#/handover/checklist", "체크리스트 열기")}` : "남은 확인사항이 없습니다.";
-  }
-
-  const topics = { 1: ["구매"], 2: ["급여", "보험", "연말정산"], 3: ["차량", "자산", "비품"], 4: ["기록물", "직인", "보존"], 5: ["시설", "사무실", "출입카드"] };
-  const item = DATA.handovers.find((h) => q.includes(h.name.replace(/\s+/g, "")) || has(...(topics[h.id] || [])));
-  if (item) return `<strong>${esc(item.name)}</strong>${bullet([`진행률 ${percent(item)}%, ${handoverStatus(item)[0]}`, `완료 예정일 ${dot(item.due)}`, `현안: ${esc(item.form.issue)}`])}${link(`#/handover/form/${item.id}`, "인계인수서 보기")}`;
-
-  if (has("문서", "검색", "일괄", "바꾸", "수정")) return `문서 검색·일괄 수정은 실제 AWS Quick 미니앱에서 할 수 있습니다. ${link("#/apps", "미니앱 보기")}`;
-  if (has("계약", "합계", "금액", "얼마")) {
-    return `공개 계약은 ${DATA.contracts.length}건, 합계 ${eok(sum(DATA.contracts))}억 원입니다.${bullet(METHODS.map((m) => { const l = DATA.contracts.filter((c) => c.method === m); return `${m}: ${l.length}건, ${eok(sum(l))}억 원`; }))}${link("#/contracts", "계약 현황 보기")}`;
-  }
-  if (has("인수인계", "진행", "현황", "상황")) return `전체 진행률은 ${totalPercent()}%입니다.${bullet(DATA.handovers.map((h) => `${esc(h.name)}: ${percent(h)}%`))}${link("#/handover", "인수인계 보기")}`;
-  if (has("미니앱", "도구", "퀵", "quick")) return `실제 AWS Quick 미니앱 ${DATA.miniApps.length}종을 새 탭에서 열 수 있습니다.${bullet(DATA.miniApps.map((a) => esc(a.name)))}${link("#/apps", "미니앱 보기")}`;
-  if (has("안녕", "반가")) return "안녕하세요. 인수인계, 계약, 인계인수서에 대해 물어보세요.";
-  return "준비된 답변이 없는 질문입니다. 이 도우미는 인수인계, 계약, 인계인수서, 문서 도구에 관한 질문에만 답합니다. 아래 추천 질문을 눌러 보세요.";
-}
-
-const chat = $("#chat"), log = $("#chatLog"), openBtn = $("#chatOpen");
-function say(html, me) {
-  const el = document.createElement("div");
-  el.className = me ? "msg me" : "msg";
-  el.innerHTML = html;
-  log.append(el);
-  if (me) log.scrollTop = log.scrollHeight;
-  else log.scrollTop = el.offsetTop - log.offsetTop - 60;
-}
-function ask(text) {
-  say(esc(text), true);
-  say(answer(text));
-}
-function toggleChat(open) {
-  chat.hidden = !open;
-  openBtn.hidden = open;
-  openBtn.setAttribute("aria-expanded", String(open));
-  if (open && !log.children.length) say("안녕하세요. 인수인계와 계약 현황을 안내합니다. 아래 추천 질문을 누르거나 직접 물어보세요.");
-  (open ? $("#chatInput") : openBtn).focus();
-}
-$("#chips").innerHTML = CHIPS.map((c) => `<button type="button">${c}</button>`).join("");
-$("#chips").onclick = (e) => { if (e.target.matches("button")) ask(e.target.textContent); };
-$("#chatForm").onsubmit = (e) => {
-  e.preventDefault();
-  const input = $("#chatInput");
-  const text = input.value.trim();
-  if (!text) return;
-  input.value = "";
-  ask(text);
-};
-openBtn.onclick = () => toggleChat(true);
-$("#chatClose").onclick = () => toggleChat(false);
-chat.addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.isComposing) toggleChat(false); });
-// 좁은 화면에서는 도우미가 전체를 덮으므로 답변의 링크를 누르면 닫는다.
-log.addEventListener("click", (e) => {
-  if (e.target.matches("a") && window.matchMedia("(max-width: 820px)").matches) toggleChat(false);
-});
-
-route(true);
+renderEvidence();
+startEmbed();

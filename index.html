@@ -3,60 +3,92 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>경영사무 인수인계 | 케이워터기술(주) 시연</title>
-  <meta name="description" content="케이워터기술(주) 경영사무 인수인계 시연 사이트. 모든 내용은 예시 데이터입니다.">
-  <meta name="theme-color" content="#14294b">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2314294b'/%3E%3Cpath d='M8 11h14l-4-4M24 21H10l4 4' fill='none' stroke='white' stroke-width='2.5'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=20261229c">
+  <title>케이워터기술 경영사무 인수인계 포털</title>
+  <meta name="description" content="인수인계는 AI 도우미에게 묻고, 승인된 미니앱을 바로 여는 케이워터기술 경영사무 시연 포털입니다.">
+  <meta name="theme-color" content="#173b7a">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23173b7a'/%3E%3Cpath d='M8 11h14l-4-4M24 21H10l4 4' fill='none' stroke='white' stroke-width='2.5'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css?v=20261229d">
 </head>
 <body>
-  <a class="skip" href="#main" id="skip">본문 바로가기</a>
+  <a class="skip" href="#main">본문 바로가기</a>
 
-  <p class="demo-note"><strong>시연용</strong> 이 사이트의 이름, 계약, 문서는 모두 예시 데이터입니다.</p>
-
-  <header class="site-header">
-    <div class="wrap header-row">
-      <a class="brand" href="#/home"><span>케이워터기술(주)</span><strong>경영사무 인수인계</strong></a>
-      <nav aria-label="주 메뉴" id="nav">
-        <a href="#/home" data-nav="home">현황판</a>
-        <a href="#/handover" data-nav="handover">인수인계</a>
-        <a href="#/contracts" data-nav="contracts">계약 현황</a>
-        <a href="#/apps" data-nav="apps">미니앱</a>
-      </nav>
-    </div>
-  </header>
+  <p class="demo-note">시연 환경 · 공개 계약 자료 기반</p>
+  <header class="site-header"><div class="wrap">케이워터기술 경영사무 인수인계 포털</div></header>
 
   <main id="main" class="wrap" tabindex="-1">
-    <noscript>이 사이트를 보려면 브라우저에서 JavaScript를 켜 주세요.</noscript>
+    <noscript>이 사이트를 보시려면 브라우저에서 JavaScript를 켜 주세요.</noscript>
+
+    <section class="hero">
+      <h1>인수인계는 묻고, 도구는 승인된 것만</h1>
+      <p>직원은 여기서 묻고 사용합니다. 새 도구는 작성자만 Quick 콘솔에서 만듭니다.</p>
+      <ul class="figures" id="figures" aria-label="현황 요약"></ul>
+    </section>
+
+    <!-- data-mode: loading(스켈레톤) → live(실제 Quick 채팅) 또는 failed(시연 채팅) -->
+    <section class="chat" id="chat" data-mode="loading" aria-labelledby="chatTitle">
+      <header>
+        <h2 id="chatTitle" aria-live="polite">AI 도우미</h2>
+        <button class="btn primary" id="uploadBtn" type="button">한글 문서 올려서 물어보기</button>
+        <input id="uploadInput" type="file" multiple hidden>
+      </header>
+      <div class="chat-tools">
+        <div class="chips" id="chips" role="group" aria-label="바로 물어보기">
+          <span>바로 물어보기</span>
+          <button type="button" disabled>인수인계 현황 알려줘</button>
+          <button type="button" disabled>만료 임박 계약은?</button>
+          <button type="button" disabled>미결사항은?</button>
+        </div>
+        <p class="upload-status" id="uploadStatus" role="status"></p>
+      </div>
+      <div class="chat-body">
+        <div id="quickChatEmbed"></div>
+        <div class="skeleton" id="skeleton">
+          <p>실제 Quick 채팅 연결 중...</p>
+          <div aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="demo" id="demo" hidden>
+          <div class="demo-log" id="demoLog" role="log" aria-live="polite" tabindex="0" aria-label="대화 내용"></div>
+          <form class="demo-form" id="demoForm">
+            <label class="sr" for="demoInput">질문 입력</label>
+            <input id="demoInput" autocomplete="off" maxlength="100" placeholder="궁금한 점을 입력해 주세요">
+            <button class="btn" type="submit">보내기</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section class="apps" aria-labelledby="appsTitle">
+      <div class="section-head">
+        <h2 id="appsTitle">공개 미니앱</h2>
+        <button class="text-btn" id="appsRefresh" type="button" disabled>목록 새로고침</button>
+      </div>
+      <ul class="cards" id="apps"></ul>
+      <ul class="cards" id="newApps" aria-label="새로 추가된 미니앱"></ul>
+    </section>
+
+    <details class="evidence">
+      <summary>근거 자료 보기</summary>
+      <div id="evidence"></div>
+    </details>
   </main>
 
   <footer class="site-footer">
-    <div class="wrap">케이워터기술(주) 경영사무 인수인계 시연 사이트. 실제 업무 시스템과 연결되어 있지 않으며, 미니앱은 외부 AWS Quick에서 새 탭으로 열립니다.</div>
-  </footer>
-
-  <button class="chat-open" id="chatOpen" type="button" aria-expanded="false" aria-controls="chat" hidden>업무 AI 도우미</button>
-
-  <section class="chat" id="chat" aria-label="업무 AI 도우미" hidden>
-    <div class="chat-head">
-      <div><h2>업무 AI 도우미</h2><p>정해진 규칙으로 답하는 로컬 시연입니다.</p></div>
-      <button type="button" id="chatClose">닫기</button>
+    <div class="wrap">
+      <a id="createLink" target="_blank" rel="noopener">새 미니앱 만들기(작성자·관리자용) ↗</a>
+      <span aria-hidden="true">·</span>
+      <a id="boardLink" target="_blank" rel="noopener">공동 수정 현황판(로그인 필요)</a>
+      <span aria-hidden="true">·</span>
+      <span>자료 출처: 공개 계약 기록</span>
     </div>
-    <div class="chat-log" id="chatLog" role="log" aria-live="polite" tabindex="0" aria-label="대화 내용"></div>
-    <div class="chips" id="chips" aria-label="추천 질문"></div>
-    <form class="chat-form" id="chatForm">
-      <label class="sr" for="chatInput">질문 입력</label>
-      <input id="chatInput" autocomplete="off" maxlength="200" placeholder="예: 만료 임박 계약 알려줘">
-      <button class="btn primary" type="submit">보내기</button>
-    </form>
-  </section>
+  </footer>
 
   <div class="toast" id="toast" role="status"></div>
 
   <!-- async: unpkg가 느리거나 막혀도 화면은 바로 뜬다. app.js가 SDK 로드를 기다린다. -->
   <script async src="https://unpkg.com/amazon-quicksight-embedding-sdk@2.11.3/dist/quicksight-embedding-js-sdk.min.js"></script>
-  <script src="config.js?v=20261229c"></script>
-  <script src="data.js?v=20261229c"></script>
-  <script src="hwplite.js?v=20261229c"></script>
-  <script src="app.js?v=20261229c"></script>
+  <script src="config.js?v=20261229d"></script>
+  <script src="data.js?v=20261229d"></script>
+  <script src="hwplite.js?v=20261229d"></script>
+  <script src="app.js?v=20261229d"></script>
 </body>
 </html>
