@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>경영사무 인수인계 | 케이워터기술(주) 시연</title>
   <meta name="description" content="케이워터기술(주) 경영사무 인수인계 시연 사이트. 왼쪽 사이드바 메뉴와 전체 너비 작업 화면, 전용 AI 도우미 화면(AWS Quick)으로 구성됩니다. 모든 내용은 예시 데이터입니다.">
-  <meta name="theme-color" content="#14294b">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2314294b'/%3E%3Cpath d='M8 11h14l-4-4M24 21H10l4 4' fill='none' stroke='white' stroke-width='2.5'/%3E%3C/svg%3E">
+  <meta name="theme-color" content="#0f2744">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%230f2744'/%3E%3Cpath d='M8 11h14l-4-4M24 21H10l4 4' fill='none' stroke='white' stroke-width='2.5'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css?v=20261229h">
 </head>
 <body>
@@ -53,7 +53,7 @@
         </div>
         <p class="side-demo">시연 환경 · 공개 계약 자료 기반</p>
         <div class="side-admin" aria-label="관리자용 링크">
-          <span class="author-label">관리자 · Owner (로그인 필요)</span>
+          <span class="author-label">관리자용 · Owner (로그인 필요)</span>
           <button class="side-link-btn" id="uploadBtn" type="button" aria-haspopup="dialog" aria-controls="uploadTray">관리자 문서 올리기</button>
           <a id="boardLink" target="_blank" rel="noopener">인수인계 현황판 ↗</a>
           <a id="createLink" target="_blank" rel="noopener">미니앱 생성하러 가기 ↗</a>
@@ -83,7 +83,7 @@
                 <span class="ai-tag">AWS Quick</span>
                 <span class="ai-status" id="aiStatus" role="status">연결 중…</span>
               </div>
-              <p class="assistant-hint">개별 문서는 채팅창 <b>'+'</b>로 바로 첨부 · 공식 문서는 <b>Owner</b>가 Space에 반영</p>
+              <p class="assistant-hint">개별 문서는 채팅창 <b>'+'</b>로 바로 첨부 · 공식 문서는 <b>관리자(Owner)</b>가 Space에 반영</p>
             </header>
 
             <div class="ai-chat-card" id="aiPanel" data-state="loading">
@@ -129,7 +129,7 @@
     <div class="upload-backdrop" id="uploadBackdrop"></div>
     <div class="upload-panel" role="document">
       <div class="upload-head">
-        <h2 id="uploadTitle">공식 자료 올리기 <span class="pill pill-admin">관리자(Owner)용</span></h2>
+        <h2 id="uploadTitle">관리자 문서 올리기</h2>
         <button class="btn small" id="uploadClose" type="button">닫기</button>
       </div>
       <p class="upload-honest">관리자(Owner)가 공식 Space 자료를 변환·업로드한 뒤 동기화하는 용도입니다. 일반 직원은 'AI 도우미' 채팅창의 + 버튼으로 개별 문서를 바로 첨부하세요.</p>

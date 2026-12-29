@@ -103,7 +103,6 @@ main:focus, h1:focus { outline: none; }
 .pill-ok { background: var(--ok-bg); color: var(--ok-ink); border-color: #c7e3d1; }
 .pill-ok::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #2f9e63; }
 .pill-new { background: var(--navy); color: #fff; }
-.pill-admin { background: #fff1e6; color: #8a4b12; border-color: #f0d5bd; font-size: .68rem; }
 
 /* 버튼·입력 */
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 6px 16px; border: 1px solid #b3bfcd; border-radius: 6px; background: var(--white); color: var(--navy); font-weight: 600; font-size: .9rem; text-decoration: none; cursor: pointer; white-space: nowrap; }
