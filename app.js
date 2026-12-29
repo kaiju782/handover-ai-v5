@@ -83,29 +83,42 @@ function bars(title, valueOf, format) {
 }
 const contractBars = () => `<div class="split">${bars("계약 건수", (l) => l.length, (v) => `${v}건`)}${bars("계약 금액", sum, (v) => `${eok(v)}억 원`)}</div>`;
 
-/* ---------- 공개 미니앱 목록(현황판) ---------- */
-const appsSection = document.createElement("section");
-appsSection.className = "section apps-section";
-appsSection.setAttribute("aria-labelledby", "homeAppsTitle");
-appsSection.innerHTML = `<div class="section-head">
-    <h2 id="homeAppsTitle">공개 미니앱 <span class="count" id="homeAppsCount"></span></h2>
-    <div class="head-tools">
-      <span class="pill pill-ok">승인됨 · 바로 열림</span>
-      <button class="btn small" id="appsRefresh" type="button" disabled>목록 새로고침</button>
-    </div>
-  </div>
-  <ul class="app-grid" id="homeAppsList" aria-label="공개 미니앱 목록"></ul>
-  <p class="muted apps-note">AWS Quick 보안 정책으로 페이지 안 임베드는 막혀 있어, 카드를 누르면 새 탭에서 실제 미니앱이 열립니다. 카드의 수치는 각 미니앱 기준의 요약이며 자동으로 갱신되지 않습니다.</p>`;
+/* ---------- 현황판 첫 화면: 왼쪽 AI 도우미 + 오른쪽 미니앱 목록 ---------- */
+// 한 번만 만들고 DOM에서 옮기지 않는다. iframe을 옮기면 다시 로드되어 대화가 끊긴다.
+// 다른 메뉴에서는 미니앱 목록을 숨기고 AI 도우미를 팝업으로 띄운다(.popup).
 const homeTop = document.createElement("div");
-homeTop.className = "home-top";
-main.append(homeTop, appsSection, view);
-const appsList = $("#homeAppsList", appsSection);
+const demo = document.createElement("div");
+demo.className = "demo";
+demo.innerHTML = `<section class="demo-chat" id="joule" data-state="loading" aria-labelledby="jouleTitle">
+    <header><div><h2 id="jouleTitle">AI 도우미</h2><p id="jouleStatus" role="status"></p></div>
+      <button class="chat-close" id="chatClose" type="button">닫기</button></header>
+    <p class="chat-guide">개별 문서는 채팅창 '+'로 바로 첨부 · 공식 문서는 관리자(Owner)가 Space에 반영</p>
+    <div class="chat-body">
+      <div id="quickChatEmbed"></div>
+      <div class="chat-skeleton" id="jouleSkeleton" aria-hidden="true">
+        <div class="sk-bubble me"></div><div class="sk-bubble"></div><div class="sk-bubble short"></div>
+        <div class="sk-spacer"></div><div class="sk-input"></div>
+      </div>
+      <div class="demo-fallback" id="demoFallback" hidden>
+        <p class="fallback-note">${esc(DATA.demo.label)}</p>
+        <div class="demo-log" role="log" aria-live="polite" tabindex="0" aria-label="시연 대화 내용"></div>
+        <form class="demo-form"><label class="sr" for="demoInput">요청 입력</label>
+          <input id="demoInput" autocomplete="off" maxlength="100" placeholder="필요한 도움을 입력하세요">
+          <button class="btn primary" type="submit">전송</button></form>
+      </div>
+    </div>
+  </section>
+  <section class="demo-apps" aria-labelledby="demoAppsTitle">
+    <header><h2 id="demoAppsTitle">미니앱 목록 <span class="demo-count" id="homeAppsCount"></span></h2>
+      <div class="head-tools"><button class="btn small" id="appsRefresh" type="button" disabled>목록 새로고침</button><a href="#/apps">미니앱 자세히 보기</a></div></header>
+    <ul id="homeAppsList" aria-label="공개 미니앱 목록"></ul>
+  </section>`;
+main.append(homeTop, demo, view);
+const appsList = $("#homeAppsList");
 
 const recipeOfApp = (appIndex) => DATA.demo.recipes.find((r) => r.app === appIndex) || null;
-const appCard = ({ name, desc, url, id = null, facts = null, added = false }) => `<li class="app-card${added ? " added" : ""}"${id ? ` data-id="${esc(id)}"` : ""}>
-  <span class="pill ${added ? "pill-new" : "pill-ok"}">${added ? "새로 추가됨" : "승인됨 · 바로 열림"}</span>
-  <h3>${esc(name)}</h3><p>${esc(desc)}</p>
-  ${facts?.length ? `<dl class="app-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
+const appCard = ({ name, desc, url, id = null, added = false }) => `<li class="demo-card${added ? " added" : ""}"${id ? ` data-id="${esc(id)}"` : ""}>
+  ${added ? `<span class="badge">새로 추가됨</span>` : `<span class="pill-ok">승인됨 · 바로 열림</span>`}<h3>${esc(name)}</h3><p>${esc(desc)}</p>
   ${url
     ? `<a class="btn${added ? " primary" : ""}" href="${esc(url)}" target="_blank" rel="noopener" aria-label="${esc(name)} 실제 미니앱 열기 (새 탭)">실제 미니앱 열기 ↗</a>`
     : `<button class="btn" type="button" disabled>준비 중</button>`}
@@ -114,7 +127,7 @@ const appCard = ({ name, desc, url, id = null, facts = null, added = false }) =>
 const updateAppsCount = () => { $("#homeAppsCount").textContent = `${appsList.children.length}개`; };
 
 function renderPublicApps() {
-  appsList.innerHTML = DATA.miniApps.map((a, i) => appCard({ name: a.name, desc: a.desc, url: a.url, id: recipeOfApp(i)?.id || null, facts: a.facts })).join("");
+  appsList.innerHTML = DATA.miniApps.map((a, i) => appCard({ name: a.short || a.name, desc: a.desc, url: a.url, id: recipeOfApp(i)?.id || null })).join("");
   updateAppsCount();
 }
 
@@ -142,12 +155,21 @@ function demoSay(text, cls = "") {
 }
 
 function addDemoCard({ id, name, desc, url, added = true }) {
+  const before = new Map([...appsList.children].map((li) => [li, li.offsetTop]));
   $(`[data-id="${CSS.escape(id)}"]`, appsList)?.remove();
   appsList.insertAdjacentHTML("afterbegin", appCard({ name, desc, url, id, added }));
   const card = appsList.firstElementChild;
   updateAppsCount();
+  appsList.scrollTop = 0;
   card.classList.add("entering");
   setTimeout(() => card.classList.remove("entering"), 3200);
+  if (window.matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+    // 기존 카드는 새 자리로 부드럽게 밀려난다.
+    before.forEach((top, li) => {
+      const shift = top - li.offsetTop;
+      if (li.isConnected && shift) li.animate([{ transform: `translateY(${shift}px)` }, { transform: "none" }], { duration: 800, easing: "ease-out" });
+    });
+  }
 }
 
 async function runDemo(text) {
@@ -220,21 +242,19 @@ function setJouleState(next) {
   embedBox.hidden = next === "failed";
   skeleton.hidden = next !== "loading";
   fallback.hidden = next !== "failed";
-  jouleStatus.textContent = next === "loading" ? "연결 중…" : next === "live" ? "AWS Quick 연결됨" : "연결 실패 · 시연 화면";
-  // 시연 화면에는 AWS Quick 이름표를 붙이지 않는다.
-  $("#jouleTag").textContent = next === "failed" ? "시연 화면" : "AWS Quick";
+  jouleStatus.textContent = next === "loading" ? "실제 AWS Quick 연결 중…" : next === "live" ? "AWS Quick 연결됨" : "연결 실패 · 시연 화면";
 }
 
-/* ---------- 도우미 패널 접기·펼치기 ---------- */
-const appShell = $("#appShell"), jouleCollapse = $("#jouleCollapse"), jouleReopen = $("#jouleReopen");
-function setJouleCollapsed(on) {
-  appShell.classList.toggle("joule-collapsed", on);
-  jouleCollapse.setAttribute("aria-expanded", String(!on));
-  jouleReopen.hidden = !on;
-  jouleReopen.setAttribute("aria-expanded", String(!on));
+/* ---------- 다른 메뉴에서 쓰는 도우미 팝업 ---------- */
+const openBtn = $("#chatOpen"), closeBtn = $("#chatClose");
+function setPopup(open) {
+  demo.classList.toggle("open", open);
+  openBtn.hidden = open || !demo.classList.contains("popup");
+  openBtn.setAttribute("aria-expanded", String(open));
 }
-jouleCollapse.onclick = () => setJouleCollapsed(true);
-jouleReopen.onclick = () => setJouleCollapsed(false);
+openBtn.onclick = () => { setPopup(true); closeBtn.focus(); };
+closeBtn.onclick = () => { setPopup(false); openBtn.focus(); };
+joule.addEventListener("keydown", (e) => { if (e.key === "Escape" && demo.classList.contains("open")) closeBtn.click(); });
 
 /* ---------- 실제 Quick 채팅 임베드 ---------- */
 const EMBED_TIMEOUT = 30000; // 함수 호출, SDK 로드, 임베드 생성을 합친 제한 시간(밀리초)
@@ -492,8 +512,8 @@ uploadInput.onchange = () => {
 /* ---------- 현황판 ---------- */
 function viewHome() {
   const soon = soonContracts();
-  homeTop.innerHTML = `<div class="page-head home-head"><div><h1 tabindex="-1">업무 현황판</h1>
-      <p class="demo-figures"><span>인수인계 <b>${DATA.handovers.length}건</b></span><span>계약 <b>${DATA.contracts.length}건 · ${eok(sum(DATA.contracts))}억 원</b></span></p></div>
+  homeTop.innerHTML = `<div class="demo-bar"><h1 tabindex="-1">업무 현황판</h1>
+      <p class="demo-figures"><span>인수인계 <b>${DATA.handovers.length}건</b></span><span>계약 <b>${DATA.contracts.length}건 · ${eok(sum(DATA.contracts))}억 원</b></span></p>
       <div class="actions"><button class="btn small" id="demoReset" type="button">처음으로</button></div></div>`;
   view.innerHTML = `<section class="section"><div class="section-head"><h2>전체 현황</h2><span class="muted">${dot(DATA.baseDate)} 기준</span></div>${stats([
       ["인수인계 업무", DATA.handovers.length, "건"],
@@ -636,7 +656,7 @@ function viewContracts() {
 function viewApps() {
   view.innerHTML = head("미니앱", `실제 AWS Quick 미니앱 ${DATA.miniApps.length}종을 엽니다. 모든 앱은 로그인 없이 열립니다.`)
     + `<p class="approval-note">AWS Quick 보안 정책으로 페이지 안 임베드는 차단되어 새 탭에서 실제 미니앱이 열립니다.</p>
-    <ul class="apps">${DATA.miniApps.map((a) => `<li><span class="pill pill-ok">승인됨 · 바로 열림</span><h2>${esc(a.name)}</h2><p>${esc(a.desc)}</p>
+    <ul class="apps">${DATA.miniApps.map((a) => `<li><span class="pill-ok">승인됨 · 바로 열림</span><h2>${esc(a.name)}</h2><p>${esc(a.desc)}</p>
       <dl>${a.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
       <a class="btn primary" href="${esc(a.url)}" target="_blank" rel="noopener" aria-label="${esc(a.name)} 실제 미니앱 열기 ↗ (새 탭)">실제 미니앱 열기 ↗</a></li>`).join("")}</ul>
     <p class="muted apps-note">카드의 수치는 각 미니앱 기준의 요약이며 자동으로 갱신되지 않습니다. 이 사이트의 예시 데이터로 계산한 진행률·건수와 다를 수 있습니다.</p>
@@ -676,7 +696,8 @@ function route(first) {
   const name = Object.hasOwn(views, page) ? page : "home";
   const isHome = name === "home";
   homeTop.hidden = !isHome;
-  appsSection.hidden = !isHome;
+  document.body.classList.toggle("is-home", isHome);
+  if (isHome || !demo.classList.contains("popup")) { demo.classList.toggle("popup", !isHome); setPopup(false); }
   if (!isHome) homeTop.replaceChildren();
   views[name]();
   $$("[data-nav]").forEach((a) => {
@@ -694,9 +715,6 @@ window.addEventListener("hashchange", route);
 /* ---------- 시작 ---------- */
 $("#boardLink").href = DATA.boardUrl;
 $("#createLink").href = DATA.quickChatUrl;
-$("#jouleSub").textContent = `공개 계약 ${DATA.contracts.length}건 · 인수인계 ${DATA.handovers.length}건 기반`;
-$("#fallbackNote").textContent = DATA.demo.label;
-renderPublicApps();
 resetDemo();
 setJouleState("loading");
 route(true);

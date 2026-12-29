@@ -164,7 +164,7 @@ const DATA = {
       url: "https://quick.aws.com/sn/accounts/074416823212/apps/a2197e6b-145d-4506-9c10-56d85cb05b68/public/app"
     }
   ],
-  // 실제 Quick 임베드에 연결하지 못했을 때 오른쪽 도우미 패널에 보여 주는 로컬 시연 화면.
+  // 실제 Quick 임베드에 연결하지 못했을 때 왼쪽 AI 도우미 패널에 보여 주는 로컬 시연 화면.
   // 요청 문장 → 새로 추가되는 카드. 위에서부터 words가 맞는 첫 항목을 쓴다.
   // app은 miniApps의 순서(0부터)이며, 새 카드는 그 실제 미니앱 링크로 연결된다.
   demo: {

@@ -4,119 +4,69 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>경영사무 인수인계 | 케이워터기술(주) 시연</title>
-  <meta name="description" content="케이워터기술(주) 경영사무 인수인계 시연 사이트. 왼쪽 AWS Quick AI 도우미 패널과 오른쪽 탭 작업 영역으로 구성됩니다. 모든 내용은 예시 데이터입니다.">
+  <meta name="description" content="케이워터기술(주) 경영사무 인수인계 시연 사이트. 모든 내용은 예시 데이터입니다.">
   <meta name="theme-color" content="#14294b">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2314294b'/%3E%3Cpath d='M8 11h14l-4-4M24 21H10l4 4' fill='none' stroke='white' stroke-width='2.5'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=20261229k">
+  <link rel="stylesheet" href="style.css?v=20261229m">
 </head>
 <body>
   <a class="skip" href="#main" id="skip">본문 바로가기</a>
 
-  <div class="app-shell" id="appShell">
-    <div class="workspace" id="workspace">
-      <header class="topbar">
-        <div class="topbar-row">
-          <a class="brand" href="#/home">
-            <span class="brand-mark" aria-hidden="true">KW</span>
-            <span class="brand-text"><small>케이워터기술(주)</small><strong>경영사무 인수인계</strong></span>
-          </a>
-          <div class="topbar-tools">
-            <span class="pill pill-demo">시연 환경 · 공개 계약 자료 기반</span>
-          </div>
-        </div>
-        <nav class="tabs" aria-label="주 메뉴" id="nav">
-          <a href="#/home" data-nav="home">현황판</a>
-          <a href="#/handover" data-nav="handover">인수인계</a>
-          <a href="#/contracts" data-nav="contracts">계약 현황</a>
-          <a href="#/apps" data-nav="apps">미니앱</a>
-        </nav>
-      </header>
+  <p class="demo-note"><strong>시연용</strong> 이 사이트의 이름, 계약, 문서는 모두 예시 데이터입니다.</p>
 
-      <main id="main" class="wrap" tabindex="-1">
-        <noscript>이 사이트를 보려면 브라우저에서 JavaScript를 켜 주세요.</noscript>
-      </main>
-
-      <section class="upload-tray no-print" id="uploadTray" hidden aria-label="관리자 문서 올리기">
-        <div class="wrap upload-inner">
-          <div class="upload-head">
-            <p class="upload-copy"><strong>관리자 문서 올리기</strong> <span class="muted">한글(.hwp, .hwpx)은 PDF로 바꿔 올리고, 그 밖의 파일은 글자만 뽑아 올립니다. 올린 문서는 왼쪽 AI 도우미가 참고합니다.</span></p>
-            <div class="upload-actions">
-              <button class="btn small primary" id="uploadPick" type="button">파일 고르기</button>
-              <button class="btn small" id="uploadClose" type="button">닫기</button>
-              <input id="uploadInput" type="file" multiple hidden>
-            </div>
-          </div>
-          <p class="upload-notice" aria-live="polite"></p>
-          <ul class="upload-list" aria-label="문서 올리기 상태"></ul>
-        </div>
-      </section>
-
-      <footer class="site-footer">
-        <div class="wrap footer-row">
-          <span class="footer-note">케이워터기술(주) 경영사무 인수인계 시연 사이트 · 실제 업무 시스템과 연결되어 있지 않습니다.</span>
-          <span class="author-row">
-            <span class="author-label">작성자용 (로그인 필요 · 작성자용)</span>
-            <a id="boardLink" target="_blank" rel="noopener">인수인계 현황판 ↗</a>
-            <a id="createLink" target="_blank" rel="noopener">미니앱 생성하러 가기 ↗</a>
-          </span>
-          <button class="footer-upload" id="uploadBtn" type="button" aria-expanded="false" aria-controls="uploadTray">관리자 문서 올리기</button>
-        </div>
-      </footer>
+  <header class="site-header">
+    <div class="wrap header-row">
+      <a class="brand" href="#/home"><span>케이워터기술(주)</span><strong>경영사무 인수인계</strong></a>
+      <nav aria-label="주 메뉴" id="nav">
+        <a href="#/home" data-nav="home">현황판</a>
+        <a href="#/handover" data-nav="handover">인수인계</a>
+        <a href="#/contracts" data-nav="contracts">계약 현황</a>
+        <a href="#/apps" data-nav="apps">미니앱</a>
+      </nav>
     </div>
+  </header>
 
-    <aside class="joule-col" id="jouleCol" aria-label="인수인계 AI 도우미 패널">
-      <section class="joule" id="joule" data-state="loading" aria-labelledby="jouleTitle">
-        <header class="joule-head">
-          <div class="joule-head-main">
-            <div class="joule-title-row">
-              <span class="joule-spark" aria-hidden="true">✦</span>
-              <h2 id="jouleTitle">인수인계 AI 도우미</h2>
-              <span class="joule-tag" id="jouleTag">AWS Quick</span>
-            </div>
-            <p class="joule-sub" id="jouleSub"></p>
-            <div class="joule-meta">
-              <span class="role-pill">Owner 업로드 · Viewer 조회</span>
-              <span class="joule-status" id="jouleStatus" role="status">연결 중…</span>
-            </div>
-          </div>
-          <button class="joule-collapse" id="jouleCollapse" type="button" aria-label="AI 도우미 접기" aria-expanded="true" aria-controls="jouleBody" title="접기">«</button>
-        </header>
-        <div class="joule-tools">
-          <p class="joule-guide">개별 문서는 채팅창 '+'로 바로 첨부 · 공식 문서는 관리자(Owner)가 Space에 반영</p>
-        </div>
-        <div class="joule-body" id="jouleBody">
-          <div id="quickChatEmbed"></div>
-          <div class="joule-skeleton" id="jouleSkeleton" aria-hidden="true">
-            <p class="sk-label">실제 AWS Quick 연결 중…</p>
-            <div class="sk-bubble me"></div>
-            <div class="sk-bubble"></div>
-            <div class="sk-bubble short"></div>
-            <div class="sk-spacer"></div>
-            <div class="sk-input"></div>
-          </div>
-          <div class="demo-fallback" id="demoFallback" hidden>
-            <p class="fallback-note" id="fallbackNote"></p>
-            <div class="demo-log" role="log" aria-live="polite" tabindex="0" aria-label="시연 대화 내용"></div>
-            <form class="demo-form">
-              <label class="sr" for="demoInput">요청 입력</label>
-              <input id="demoInput" autocomplete="off" maxlength="100" placeholder="필요한 도움을 입력하세요">
-              <button class="btn primary" type="submit">전송</button>
-            </form>
-          </div>
-        </div>
-      </section>
-    </aside>
+  <main id="main" class="wrap" tabindex="-1">
+    <noscript>이 사이트를 보려면 브라우저에서 JavaScript를 켜 주세요.</noscript>
+  </main>
 
-    <button class="joule-reopen" id="jouleReopen" type="button" hidden aria-controls="jouleCol" aria-expanded="false">✦ AI 도우미 열기</button>
-  </div>
+  <section class="upload-tray no-print" id="uploadTray" hidden aria-label="관리자 문서 올리기">
+    <div class="wrap upload-inner">
+      <div class="upload-head">
+        <p class="upload-copy"><strong>관리자 문서 올리기</strong> <span class="muted">한글(.hwp, .hwpx)은 PDF로 바꿔 올리고, 그 밖의 파일은 글자만 뽑아 올립니다. 올린 문서는 왼쪽 AI 도우미가 참고합니다.</span></p>
+        <div class="upload-actions">
+          <button class="btn small primary" id="uploadPick" type="button">파일 고르기</button>
+          <button class="btn small" id="uploadClose" type="button">닫기</button>
+          <input id="uploadInput" type="file" multiple hidden>
+        </div>
+      </div>
+      <p class="upload-notice" aria-live="polite"></p>
+      <ul class="upload-list" aria-label="문서 올리기 상태"></ul>
+    </div>
+  </section>
+
+  <footer class="site-footer">
+    <div class="wrap footer-row">
+    <span>케이워터기술(주) 경영사무 인수인계 시연 사이트. 실제 업무 시스템과 연결되어 있지 않으며, 미니앱은 외부 AWS Quick에서 새 탭으로 열립니다.</span>
+    <span class="author-row">
+      <span class="author-label">작성자용 (로그인 필요 · 작성자용)</span>
+      <a id="boardLink" target="_blank" rel="noopener">인수인계 현황판 ↗</a>
+      <a id="createLink" target="_blank" rel="noopener">미니앱 생성하러 가기 ↗</a>
+    </span>
+    <button class="footer-upload" id="uploadBtn" type="button" aria-expanded="false" aria-controls="uploadTray">관리자 문서 올리기</button>
+    </div>
+  </footer>
+
+  <!-- 현황판이 아닌 메뉴에서만 보인다. 현황판의 AI 도우미 패널을 그대로 팝업으로 연다. -->
+  <button class="chat-open" id="chatOpen" type="button" aria-expanded="false" aria-controls="joule" hidden>업무 AI 도우미</button>
 
   <div class="toast" id="toast" role="status"></div>
 
   <!-- async: unpkg가 느리거나 막혀도 화면은 바로 뜬다. app.js가 SDK 로드를 기다린다. -->
   <script async src="https://unpkg.com/amazon-quicksight-embedding-sdk@2.11.3/dist/quicksight-embedding-js-sdk.min.js"></script>
-  <script src="config.js?v=20261229i"></script>
-  <script src="data.js?v=20261229i"></script>
-  <script src="hwplite.js?v=20261229i"></script>
-  <script src="app.js?v=20261229k"></script>
+  <script src="config.js?v=20261229m"></script>
+  <script src="data.js?v=20261229m"></script>
+  <script src="hwplite.js?v=20261229m"></script>
+  <script src="app.js?v=20261229m"></script>
 </body>
 </html>
