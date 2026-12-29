@@ -98,7 +98,8 @@ appsSection.innerHTML = `<div class="section-head">
   <p class="muted apps-note">AWS Quick 보안 정책으로 페이지 안 임베드는 막혀 있어, 카드를 누르면 새 탭에서 실제 미니앱이 열립니다. 카드의 수치는 각 미니앱 기준의 요약이며 자동으로 갱신되지 않습니다.</p>`;
 const homeTop = document.createElement("div");
 homeTop.className = "home-top";
-main.append(homeTop, appsSection, view);
+const pageView = $("#pageView");
+pageView.append(homeTop, appsSection, view);
 const appsList = $("#homeAppsList", appsSection);
 
 const recipeOfApp = (appIndex) => DATA.demo.recipes.find((r) => r.app === appIndex) || null;
@@ -118,9 +119,9 @@ function renderPublicApps() {
   updateAppsCount();
 }
 
-/* ---------- 도우미 패널: 연결 실패 시에만 보이는 로컬 시연 화면 ---------- */
-const joule = $("#joule"), embedBox = $("#quickChatEmbed"), skeleton = $("#jouleSkeleton"),
-  fallback = $("#demoFallback"), jouleStatus = $("#jouleStatus"), jouleChips = $("#jouleChips");
+/* ---------- AI 도우미 화면: 연결 실패 시에만 보이는 로컬 시연 화면 ---------- */
+const assistantView = $("#assistantView"), aiPanel = $("#aiPanel"), embedBox = $("#quickChatEmbed"), skeleton = $("#aiSkeleton"),
+  fallback = $("#demoFallback"), aiStatus = $("#aiStatus"), aiChips = $("#aiChips");
 const demoLog = $(".demo-log", fallback), demoInput = $("#demoInput", fallback);
 
 // 영상 속도는 여기서 조절한다(밀리초). 각 값은 앞 단계가 나타난 뒤의 대기 시간이다.
@@ -130,7 +131,7 @@ let demoBusy = false;
 
 function setDemoBusy(on) {
   demoBusy = on;
-  $$("#jouleChips button, .demo-form button", joule).forEach((b) => b.setAttribute("aria-disabled", String(on)));
+  $$("#aiChips button, .demo-form button", assistantView).forEach((b) => b.setAttribute("aria-disabled", String(on)));
 }
 function demoSay(text, cls = "") {
   const el = document.createElement("div");
@@ -214,16 +215,17 @@ $(".demo-form", fallback).onsubmit = (e) => {
 };
 
 /* ---------- 패널 상태와 추천 질문 ---------- */
-function setJouleState(next) {
-  joule.dataset.state = next;
+function setAiState(next) {
+  aiPanel.dataset.state = next;
+  assistantView.dataset.state = next;
   embedBox.hidden = next === "failed";
   skeleton.hidden = next !== "loading";
   fallback.hidden = next !== "failed";
-  jouleStatus.textContent = next === "loading" ? "연결 중…" : next === "live" ? "AWS Quick 연결됨" : "연결 실패 · 시연 화면";
-  $$("#jouleChips button", joule).forEach((b) => { b.disabled = next === "loading"; });
+  aiStatus.textContent = next === "loading" ? "연결 중…" : next === "live" ? "AWS Quick 연결됨" : "연결 실패 · 시연 화면";
+  $$("#aiChips button", assistantView).forEach((b) => { b.disabled = next === "loading"; });
 }
 
-jouleChips.innerHTML = DATA.demo.chips.map((c) => `<button type="button">${esc(c)}</button>`).join("");
+aiChips.innerHTML = DATA.demo.chips.map((c) => `<button type="button">${esc(c)}</button>`).join("");
 async function copyPrompt(text) {
   try {
     await navigator.clipboard.writeText(text);
@@ -232,26 +234,27 @@ async function copyPrompt(text) {
     toast(`채팅 입력칸에 ‘${text}’라고 입력해 주세요.`);
   }
 }
-jouleChips.onclick = (e) => {
+aiChips.onclick = (e) => {
   const btn = e.target.closest("button");
   if (!btn || btn.disabled) return;
   const text = btn.textContent;
-  const mode = joule.dataset.state;
+  const mode = aiPanel.dataset.state;
   // 실제 Quick 채팅은 다른 출처 iframe이라 입력칸에 바로 넣을 수 없다. 복사해서 붙여넣게 한다.
   if (mode === "live") copyPrompt(text);
   else if (mode === "failed") runDemo(text);
 };
 
-/* ---------- 도우미 패널 접기·펼치기 ---------- */
-const appShell = $("#appShell"), jouleCollapse = $("#jouleCollapse"), jouleReopen = $("#jouleReopen");
-function setJouleCollapsed(on) {
-  appShell.classList.toggle("joule-collapsed", on);
-  jouleCollapse.setAttribute("aria-expanded", String(!on));
-  jouleReopen.hidden = !on;
-  jouleReopen.setAttribute("aria-expanded", String(!on));
+/* ---------- 왼쪽 사이드바 서랍(좁은 화면) ---------- */
+const appShell = $("#appShell"), navToggle = $("#navToggle"), sideClose = $("#sideClose"), sideBackdrop = $("#sideBackdrop");
+function setNavOpen(on) {
+  appShell.classList.toggle("nav-open", on);
+  navToggle.setAttribute("aria-expanded", String(on));
+  sideBackdrop.hidden = !on;
 }
-jouleCollapse.onclick = () => setJouleCollapsed(true);
-jouleReopen.onclick = () => setJouleCollapsed(false);
+navToggle.onclick = () => setNavOpen(!appShell.classList.contains("nav-open"));
+sideClose.onclick = () => setNavOpen(false);
+sideBackdrop.onclick = () => setNavOpen(false);
+$("#nav").addEventListener("click", (e) => { if (e.target.closest("a")) setNavOpen(false); });
 
 /* ---------- 실제 Quick 채팅 임베드 ---------- */
 const EMBED_TIMEOUT = 30000; // 함수 호출, SDK 로드, 임베드 생성을 합친 제한 시간(밀리초)
@@ -333,7 +336,7 @@ function enableRefresh(apiUrl) {
 }
 
 function failEmbed(err) {
-  setJouleState("failed");
+  setAiState("failed");
   demoLog.replaceChildren();
   demoSay(DATA.demo.greeting);
   console.warn("Quick 채팅 임베드에 실패해 시연 화면을 보여 줍니다.", err);
@@ -357,7 +360,7 @@ async function startEmbed() {
     ]);
     // 스켈레톤은 실제 Quick 프레임이 뜰 때까지(최대 15초) 유지한다. 그동안 로컬 시연 채팅은 보이지 않는다.
     await Promise.race([frameLoaded, sleep(FRAME_WAIT)]);
-    setJouleState("live");
+    setAiState("live");
     pollApps(apiUrl);
     enableRefresh(apiUrl);
   } catch (err) {
@@ -375,7 +378,7 @@ const PDF_TIMEOUT = 75000; // PDF 변환 제한 시간(밀리초). Lambda 제한
 const PDF_MAX_BYTES = 4400000; // Lambda 요청 한도 6MB에서 base64로 늘어나는 크기를 뺀 값
 const UPLOAD_DONE = "올렸어요. 동기화 중이에요. 보통 1~2분 뒤 채팅에서 물어볼 수 있어요.";
 const UPLOAD_STATES = { wait: "대기", sending: "올리는 중", syncing: "동기화 중", done: "완료", failed: "실패" };
-const uploadTray = $("#uploadTray"), uploadBtn = $("#uploadBtn");
+const uploadTray = $("#uploadTray"), uploadBtn = $("#uploadBtn"), uploadBackdrop = $("#uploadBackdrop");
 const uploadInput = $("#uploadInput"), uploadList = $(".upload-list", uploadTray), uploadNotice = $(".upload-notice", uploadTray);
 const uploadApiUrl = () => window.EMBED_CONFIG?.EMBED_API_URL?.trim();
 const setUploadNotice = (text) => { uploadNotice.textContent = text; };
@@ -491,9 +494,17 @@ function clearUploads() {
 function setTray(open) {
   uploadTray.hidden = !open;
   uploadBtn.setAttribute("aria-expanded", String(open));
+  if (open) $("#uploadPick").focus({ preventScroll: true });
+  else uploadBtn.focus({ preventScroll: true });
 }
-uploadBtn.onclick = () => setTray(uploadTray.hidden);
+uploadBtn.onclick = () => { setNavOpen(false); setTray(true); };
 $("#uploadClose").onclick = () => setTray(false);
+uploadBackdrop.onclick = () => setTray(false);
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (!uploadTray.hidden) setTray(false);
+  else setNavOpen(false);
+});
 $("#uploadPick").onclick = () => {
   if (!uploadApiUrl()) return setUploadNotice("문서 올리기가 아직 연결되지 않았어요(미연결). config.js에 EMBED_API_URL을 설정해 주세요.");
   setUploadNotice("");
@@ -656,7 +667,7 @@ function viewApps() {
       <dl>${a.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
       <a class="btn primary" href="${esc(a.url)}" target="_blank" rel="noopener" aria-label="${esc(a.name)} 실제 미니앱 열기 ↗ (새 탭)">실제 미니앱 열기 ↗</a></li>`).join("")}</ul>
     <p class="muted apps-note">카드의 수치는 각 미니앱 기준의 요약이며 자동으로 갱신되지 않습니다. 이 사이트의 예시 데이터로 계산한 진행률·건수와 다를 수 있습니다.</p>
-    <p class="muted space-note">새 미니앱 만들기는 작성자 계정으로 AWS Quick 콘솔에서 합니다(로그인 필요 · 작성자용). 작성자 줄 링크는 페이지 맨 아래에 있습니다.</p>`;
+    <p class="muted space-note">새 미니앱 만들기는 관리자(Owner) 계정으로 AWS Quick 콘솔에서 합니다(로그인 필요). 작성자용 링크는 왼쪽 사이드바 맨 아래에 있습니다.</p>`;
 }
 
 /* ---------- 체크리스트(이 사이트의 진행률 계산용) ---------- */
@@ -689,19 +700,35 @@ function route(first) {
     contracts: viewContracts,
     apps: viewApps
   };
-  const name = Object.hasOwn(views, page) ? page : "home";
+  const isAssistant = page === "assistant";
+  const name = isAssistant ? "assistant" : Object.hasOwn(views, page) ? page : "home";
   const isHome = name === "home";
-  homeTop.hidden = !isHome;
-  appsSection.hidden = !isHome;
-  if (!isHome) homeTop.replaceChildren();
-  views[name]();
+  const crumbs = { home: "업무 현황판", assistant: "AI 도우미", handover: "인수인계", contracts: "계약 현황", apps: "미니앱" };
+
+  // AI 도우미 화면은 페이지에서 내리지 않고 화면 밖으로만 치워 iframe을 유지한다.
+  document.body.classList.toggle("is-assistant", isAssistant);
+  main.classList.toggle("is-assistant", isAssistant);
+  pageView.hidden = isAssistant;
+  assistantView.classList.toggle("assistant-offscreen", !isAssistant);
+  if (isAssistant) {
+    homeTop.hidden = true;
+    appsSection.hidden = true;
+  } else {
+    homeTop.hidden = !isHome;
+    appsSection.hidden = !isHome;
+    if (!isHome) homeTop.replaceChildren();
+    views[name]();
+  }
   $$("[data-nav]").forEach((a) => {
     if (a.dataset.nav === name) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
-  document.title = `${$("h1", main).textContent} | 케이워터기술(주) 경영사무 인수인계 시연`;
+  const heading = isAssistant ? $("#assistantTitle") : $("h1", pageView);
+  document.title = `${heading.textContent} | 케이워터기술(주) 경영사무 인수인계 시연`;
+  $("#topCrumb").textContent = crumbs[name];
+  setNavOpen(false);
   if (first !== true) {
     window.scrollTo(0, 0);
-    $("h1", main).focus({ preventScroll: true });
+    heading.focus({ preventScroll: true });
   }
 }
 $("#skip").onclick = (e) => { e.preventDefault(); main.focus(); };
@@ -710,10 +737,9 @@ window.addEventListener("hashchange", route);
 /* ---------- 시작 ---------- */
 $("#boardLink").href = DATA.boardUrl;
 $("#createLink").href = DATA.quickChatUrl;
-$("#jouleSub").textContent = `공개 계약 ${DATA.contracts.length}건 · 인수인계 ${DATA.handovers.length}건 기반`;
 $("#fallbackNote").textContent = DATA.demo.label;
 renderPublicApps();
 resetDemo();
-setJouleState("loading");
+setAiState("loading");
 route(true);
 startEmbed();
