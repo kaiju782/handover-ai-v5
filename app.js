@@ -20,7 +20,8 @@ const today = () => {
   return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
 };
 
-// 재촬영할 수 있도록 어떤 상태도 저장하지 않는다. 새로고침하면 처음 상태로 돌아간다.
+// 재촬영할 수 있도록 화면 상태는 보관하지 않는다. 새로고침하면 처음 상태로 돌아간다.
+// 체크 상태 요약만 handover_status.md로 S3에 쓴다(scheduleStatusSave). 사이트가 다시 읽어 오지는 않는다.
 const state = { checks: {}, forms: {} };
 
 let toastTimer;
@@ -439,6 +440,21 @@ async function uploadAsPdf(pdfUrl, file) {
   if (!body?.key) throw new Error("PDF 변환 응답에 key가 없음");
 }
 
+// presigned URL을 받아 파일을 그대로 PUT한다. 문서 올리기와 체크 상태 저장이 함께 쓴다.
+// putSignal은 전송 단계의 제한 시간이 필요할 때만 넘긴다(전송 직전에 호출된다).
+async function putFile(apiUrl, file, putSignal) {
+  const url = `${apiUrl}${apiUrl.includes("?") ? "&" : "?"}upload=${encodeURIComponent(file.name)}`;
+  const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(UPLOAD_URL_TIMEOUT) });
+  if (!res.ok) throw new Error(`업로드 주소 요청 응답 ${res.status}`);
+  const body = await res.json().catch((err) => {
+    throw err?.name === "SyntaxError" ? new Error("업로드 주소 응답이 JSON이 아님") : err;
+  });
+  // ?upload를 아직 지원하지 않는 Lambda는 {embedUrl}로 답하므로 여기서 걸러진다.
+  if (!body?.uploadUrl) throw new Error("응답에 uploadUrl이 없음");
+  const put = await fetch(body.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file, signal: putSignal?.() });
+  if (!put.ok) throw new Error(`파일 전송 응답 ${put.status}`);
+}
+
 // PDF 변환에 실패해 글자만 올렸으면 그 사유를, 아니면 빈 문자열을 돌려준다.
 async function uploadFile(apiUrl, file) {
   const pdfUrl = window.EMBED_CONFIG?.PDF_API_URL?.trim();
@@ -453,16 +469,7 @@ async function uploadFile(apiUrl, file) {
     }
   }
   file = await convertHwp(file);
-  const url = `${apiUrl}${apiUrl.includes("?") ? "&" : "?"}upload=${encodeURIComponent(file.name)}`;
-  const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(UPLOAD_URL_TIMEOUT) });
-  if (!res.ok) throw new Error(`업로드 주소 요청 응답 ${res.status}`);
-  const body = await res.json().catch((err) => {
-    throw err?.name === "SyntaxError" ? new Error("업로드 주소 응답이 JSON이 아님") : err;
-  });
-  // ?upload를 아직 지원하지 않는 Lambda는 {embedUrl}로 답하므로 여기서 걸러진다.
-  if (!body?.uploadUrl) throw new Error("응답에 uploadUrl이 없음");
-  const put = await fetch(body.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file });
-  if (!put.ok) throw new Error(`파일 전송 응답 ${put.status}`);
+  await putFile(apiUrl, file);
   return fallback;
 }
 
@@ -508,6 +515,68 @@ uploadInput.onchange = () => {
   uploadInput.value = ""; // 같은 파일을 다시 골라도 change가 발생하게 한다.
   queueUploads(uploadApiUrl(), files);
 };
+
+/* ---------- 체크 상태 저장(handover_status.md) ---------- */
+const STATUS_FILE = "handover_status.md";
+const STATUS_DELAY = 2000; // 마지막 체크 뒤 이만큼 조용하면 한 번만 쓴다(밀리초)
+const STATUS_PUT_TIMEOUT = 30000; // 작은 파일이므로 전송에도 제한을 둔다(밀리초)
+let statusTimer, statusText = "";
+let statusVersion = 0; // 저장하는 사이 체크가 또 바뀌었는지 확인하는 번호
+let statusQueue = Promise.resolve(); // 앞 저장이 늦게 끝나 새 내용을 덮어쓰지 않도록 차례로 쓴다.
+
+function setStatusText(text) {
+  statusText = text;
+  const el = $("#checkSync"); // 다른 메뉴로 옮겼으면 없다.
+  if (el) el.textContent = text;
+}
+
+function statusMarkdown() {
+  const now = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul" }); // YYYY-MM-DD HH:mm:ss
+  const total = DATA.handovers.reduce((n, h) => n + h.checks.length, 0);
+  const done = DATA.handovers.reduce((n, h) => n + doneCount(h), 0);
+  const list = (h, want) => h.checks.filter((_, i) => isDone(h, i) === want).map((c) => `- ${c.text}`).join("\n") || "- 없음";
+  return `> 시연용 예시 데이터입니다. 실제 업무 현황이 아닙니다.
+
+# 인수인계 체크리스트 상태
+
+- 갱신 시각: ${now} (KST)
+- 전체 진행률: ${totalPercent()}% (${total}개 중 ${done}개 완료)
+
+${DATA.handovers.map((h) => `## ${h.name}
+
+진행률: ${percent(h)}% (${h.checks.length}개 중 ${doneCount(h)}개 완료)
+
+### 완료 항목
+
+${list(h, true)}
+
+### 미완료 항목
+
+${list(h, false)}
+`).join("\n")}`;
+}
+
+async function saveStatus() {
+  const version = statusVersion;
+  let result = "저장됨";
+  try {
+    const apiUrl = uploadApiUrl();
+    if (!apiUrl) throw new Error("EMBED_API_URL이 비어 있음");
+    const file = new File([statusMarkdown()], STATUS_FILE, { type: "text/markdown" });
+    await putFile(apiUrl, file, () => AbortSignal.timeout(STATUS_PUT_TIMEOUT));
+  } catch (err) {
+    result = "저장 실패 - 동기화 필요";
+    console.warn("체크 상태를 저장하지 못했습니다.", err);
+  }
+  if (version === statusVersion) setStatusText(result); // 그사이 바뀌었으면 다음 저장이 결과를 알린다.
+}
+
+function scheduleStatusSave() {
+  statusVersion += 1;
+  setStatusText("저장 중");
+  clearTimeout(statusTimer);
+  statusTimer = setTimeout(() => { statusQueue = statusQueue.then(saveStatus); }, STATUS_DELAY);
+}
 
 /* ---------- 현황판 ---------- */
 function viewHome() {
@@ -666,7 +735,8 @@ function viewApps() {
 /* ---------- 체크리스트(이 사이트의 진행률 계산용) ---------- */
 function viewChecklist() {
   view.innerHTML = `<a class="back" href="#/handover">인수인계 목록</a>`
-    + head("인수인계 체크리스트", "표시한 내용은 진행률에 반영되며, 새로고침하면 처음 상태로 돌아갑니다.", `<button class="btn" id="resetChecks" type="button">처음 상태로 되돌리기</button>`)
+    + head("인수인계 체크리스트", "체크를 바꾸면 진행률에 반영되고, 상태 요약 파일로 저장됩니다. 채팅 동기화는 수동이라 AI 도우미 답변에 반영되기까지 몇 분 걸릴 수 있습니다. 저장되는 것은 요약 파일이며, 이 화면의 체크 표시는 새로고침하면 예시 상태로 보입니다.",
+      `<div class="actions"><button class="btn" id="resetChecks" type="button">처음 상태로 되돌리기</button><span class="muted" id="checkSync" role="status">${statusText}</span></div>`)
     + DATA.handovers.map((h) => `<fieldset class="checks" data-id="${h.id}"><legend><span class="legend-row"><strong>${esc(h.name)}</strong><span class="slot">${progress(percent(h), h.name)}</span></span></legend>
       ${h.checks.map((c, i) => `<label><input type="checkbox" data-i="${i}" ${isDone(h, i) ? "checked" : ""}><span>${esc(c.text)}</span></label>`).join("")}</fieldset>`).join("");
   $$(".checks").forEach((box) => {
@@ -674,12 +744,14 @@ function viewChecklist() {
     box.onchange = (e) => {
       state.checks[`${h.id}-${e.target.dataset.i}`] = e.target.checked;
       $(".slot", box).innerHTML = progress(percent(h), h.name);
+      scheduleStatusSave();
     };
   });
   $("#resetChecks").onclick = () => {
     if (!confirm("체크리스트를 처음 상태로 되돌릴까요?")) return;
     state.checks = {};
     viewChecklist();
+    scheduleStatusSave();
     toast("체크리스트를 되돌렸습니다.");
   };
 }
